@@ -75,7 +75,7 @@ function boot(){
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
 }
 // Änderungen aus einem zweiten Fenster übernehmen, aber nie ein Feld umbauen, in dem gerade getippt wird
-const typing=()=>{const a=document.activeElement;return a&&/INPUT|SELECT/.test(a.tagName)&&$('fs').contains(a)};
+const typing=()=>{const a=document.activeElement;return a&&/INPUT|SELECT/.test(a.tagName)&&!!a.closest('main')};
 function sync(){if(typing()){compute();return}const s=JSON.stringify(stored(V));readCfg();if(s!==seen)load();else{fillCfg();compute()}}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(ready&&!typing())sync()},0));
 addEventListener('storage',e=>{if(ready&&(e.key===KEY||e.key===null)){read();sync()}});
@@ -313,7 +313,12 @@ function openDay(k){
   setBack($('monat').getBoundingClientRect().top);go(k);scrollTo({top:0});
 }
 try{history.scrollRestoration='manual'}catch(e){}
-addEventListener('popstate',()=>{if(backAt==null)return;const y=backAt;setBack(null);scrollBy(0,$('monat').getBoundingClientRect().top-y)});
+// Einstellungen als eigene Seite
+let setAt=null;
+function showSet(on){$('vSet').hidden=!on;$('vMain').hidden=on;$('setBtn').setAttribute('aria-expanded',on)}
+$('setBtn').addEventListener('click',()=>{if(setAt!=null){history.back();return}setAt=scrollY;history.pushState({set:1},'');showSet(true);scrollTo(0,0)});
+$('setBack').addEventListener('click',()=>history.back());
+addEventListener('popstate',()=>{if(setAt!=null){const y=setAt;setAt=null;showSet(false);scrollTo(0,y);return}if(backAt==null)return;const y=backAt;setBack(null);scrollBy(0,$('monat').getBoundingClientRect().top-y)});
 
 /* ---------- Eingaben ---------- */
 let armed=false;

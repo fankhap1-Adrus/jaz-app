@@ -18,9 +18,10 @@
 </head>
 <body>
 <main>
-<header><b>Arbeitszeit</b><span id="sync" role="status"></span></header>
+<header><button id="setBtn" aria-expanded="false" aria-controls="vSet"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="5.6" stroke-width="3"/><path stroke-width="3.4" d="M12 1.5v4M12 18.500v4M1.500 12h4M18.500 12h4M4.600 4.600l2.800 2.800M16.600 16.600l2.800 2.800M4.600 19.400l2.800-2.800M16.600 7.400l2.800-2.800"/></svg><span>Einstellungen</span></button><b>Arbeitszeit</b><span id="sync" role="status"></span></header>
 <div class="warn" id="net" role="status" hidden><span id="netTxt"></span> <button id="netBtn" hidden>Neu laden</button></div>
 
+<div id="vMain">
 <div class="nav"><button id="dPrev" aria-label="Tag zurück">◀</button><strong id="dateLbl"></strong><button id="dNext" aria-label="Tag vor">▶</button></div>
 <button class="toMonth" id="back1" hidden>Zurück zur Monatsübersicht</button>
 <button id="today" hidden>Zurück zu heute</button>
@@ -92,8 +93,19 @@
   <div id="hist" class="num"></div>
 </section>
 
-<details id="set">
-  <summary>Einstellungen &amp; Regeln</summary>
+</fieldset>
+
+<section id="inst" hidden>
+  <h2>Auf dem Handy installieren</h2>
+  <p class="sub" id="instTxt"></p>
+  <button id="instBtn" hidden>App installieren</button>
+</section>
+</div>
+
+<div id="vSet" hidden>
+<button class="toBack" id="setBack">Zurück</button>
+<section>
+  <h2>Einstellungen &amp; Regeln</h2>
   <div class="f"><label for="mode">Arbeitsmodell<small>Tagarbeit: Sa/So nur auf Aktivierung. Schicht: jeder Tag offen.</small></label>
     <select id="mode"><option value="tag">Tag (Mo–Fr)</option><option value="schicht">Schicht</option></select></div>
   <div class="f"><label for="soll">Sollzeit pro Tag<small>h:mm, gilt für heute und neue Tage</small></label><input id="soll" autocomplete="off"></div>
@@ -102,8 +114,7 @@
   <div class="sub" style="margin-top:14px">Automatischer Abzug: Ist die erfasste Pause kürzer als verlangt, wird die Differenz abgezogen. Vergangene Tage behalten ihre damaligen Regeln.</div>
   <div id="rules"></div>
   <div class="btns"><button id="addR">+ Regel</button><button class="x" id="resetR">Arbeitsgesetz-Standard</button></div>
-</details>
-</fieldset>
+</section>
 
 <section>
   <h2>Sicherung</h2>
@@ -115,12 +126,8 @@
   <p class="sub" id="bkInfo" style="margin-top:8px"></p>
 </section>
 
-<section id="inst" hidden>
-  <h2>Auf dem Handy installieren</h2>
-  <p class="sub" id="instTxt"></p>
-  <button id="instBtn" hidden>App installieren</button>
-</section>
 <p class="foot">Voreinstellung: Pausen nach Arbeitsgesetz Art. 15 (über 5½ h → 15 min, über 7 h → 30 min, über 9 h → 60 min), Soll 8:24. Passe Soll und Regeln an dein Reglement an.</p>
+</div>
 </main>
 <script src="app.js"></script>
 </body>

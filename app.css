@@ -16,7 +16,13 @@ button.x{border-color:var(--line);color:var(--grey);padding:0 12px}
 .num{font-variant-numeric:tabular-nums}
 .pos{color:var(--ok)}.neg{color:var(--neg)}
 
-header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:18px 0 0;border-bottom:8px solid var(--red)}
+header{display:flex;align-items:center;gap:12px;padding:18px 0 0;border-bottom:8px solid var(--red)}
+header{align-items:center;padding-bottom:10px}
+header span[role]{margin-inline-start:auto}
+#setBtn{display:flex;gap:8px;align-items:center;padding:0 9px;flex:none}
+#setBtn span{color:inherit;font-size:16px}
+@media(max-width:440px){header b{display:none}}
+.toBack{width:100%;margin-top:14px}
 header b{font-size:20px;font-weight:800;font-stretch:112%}
 header span{color:var(--grey);font-size:14px;text-align:end}
 .nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:14px}
@@ -71,8 +77,6 @@ input.bad{border-color:var(--red);color:var(--neg);background:light-dark(#fdeaed
 .h .j{font-weight:800}
 .empty{color:var(--grey);font-size:15px;padding:14px 0;margin:0}
 
-details{margin-top:32px;border-top:4px solid var(--ink);padding-top:10px}
-summary{font-weight:800;font-size:15px;cursor:pointer;min-height:44px;display:flex;align-items:center}
 .f{display:grid;grid-template-columns:minmax(0,1fr) 9em;gap:8px;align-items:center;margin-bottom:10px;font-size:15px}
 .f small{display:block;color:var(--grey);font-size:13px}
 .rr{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto auto;gap:6px;align-items:center;margin-bottom:8px;font-size:14px}
