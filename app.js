@@ -1,6 +1,6 @@
 'use strict';
 {
-const VER=7; // gleich wie in sw.js
+const VER=8; // gleich wie in sw.js
 const $=id=>document.getElementById(id);
 const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -24,7 +24,7 @@ const fmt=(k,o)=>dt(k).toLocaleDateString('de-CH',o);
 /* ---------- Speicher: nur auf diesem Gerät ---------- */
 const KEY='jaz-v1';
 const S0=()=>({mode:'tag',soll:'8:00',saldo:'',saldoDate:'',basis:'net',rules:clone(DEF)});
-let ready=false,broken=false,DB={cfg:null,days:{}};
+let ready=false,broken=false,DB={std8:true,cfg:null,days:{}};
 let S=S0(),V=today(),M=V.slice(0,7),D=null,seen='';
 // Tagarbeit: Sa/So sind gesperrt, bis der Einsatz für diesen Tag aktiviert ist oder schon Zeiten erfasst sind
 const hasTimes=d=>!!(d&&(d.start||d.end||(d.pauses||[]).some(p=>p.s||p.e)));
@@ -42,12 +42,15 @@ const okT=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?s:'';
 const okRules=r=>Array.isArray(r)?r.slice(0,20).map(x=>({h:String(x&&x.h||'').slice(0,6),p:Math.max(0,Math.min(600,+(x&&x.p)||0))})):clone(DEF);
 const okDur=(s,d)=>typeof s==='string'&&dur(s)!=null?s.trim():d;
 const okBasis=b=>b==='gross'?'gross':'net';
+// Bis Version 7 war 8:24 voreingestellt. Daten ohne das Zeichen std8 stammen von dort: 8:24 wird einmalig zu 8:00.
+// Danach steht std8 dabei, ein bewusst eingestelltes 8:24 bleibt also stehen
 function clean(o){
-  const r={cfg:null,days:{}};if(!o||typeof o!=='object')return r;
-  const c=o.cfg;if(c&&typeof c==='object')r.cfg={mode:c.mode==='schicht'?'schicht':'tag',soll:okDur(c.soll,'8:00'),saldo:okDur(c.saldo,''),saldoDate:isDay(String(c.saldoDate))?c.saldoDate:'',basis:okBasis(c.basis),rules:okRules(c.rules)};
+  const r={std8:true,cfg:null,days:{}};if(!o||typeof o!=='object')return r;
+  const okSoll=s=>{const v=okDur(s,'8:00');return o.std8!==true&&dur(v)===504?'8:00':v};
+  const c=o.cfg;if(c&&typeof c==='object')r.cfg={mode:c.mode==='schicht'?'schicht':'tag',soll:okSoll(c.soll),saldo:okDur(c.saldo,''),saldoDate:isDay(String(c.saldoDate))?c.saldoDate:'',basis:okBasis(c.basis),rules:okRules(c.rules)};
   for(const[k,d]of Object.entries(o.days&&typeof o.days==='object'?o.days:{})){
     if(!isDay(k)||!d||typeof d!=='object')continue;
-    const x={start:okT(d.start),end:okT(d.end),pauses:(Array.isArray(d.pauses)?d.pauses:[]).slice(0,30).map(p=>({s:okT(p&&p.s),e:okT(p&&p.e)})),soll:okDur(d.soll,'8:00'),basis:okBasis(d.basis),rules:okRules(d.rules)};
+    const x={start:okT(d.start),end:okT(d.end),pauses:(Array.isArray(d.pauses)?d.pauses:[]).slice(0,30).map(p=>({s:okT(p&&p.s),e:okT(p&&p.e)})),soll:okSoll(d.soll),basis:okBasis(d.basis),rules:okRules(d.rules)};
     if(d.extra===true)x.extra=true;
     if(d.noPause===true)x.noPause=true;
     if(x.extra||x.noPause||hasTimes(x))r.days[k]=x;
@@ -56,8 +59,8 @@ function clean(o){
 }
 function read(){
   let raw=null;
-  try{raw=localStorage.getItem(KEY);DB=raw?clean(JSON.parse(raw)):{cfg:null,days:{}}}
-  catch(e){DB={cfg:null,days:{}};if(raw)try{localStorage.setItem(KEY+'-defekt',raw)}catch(_){}}
+  try{raw=localStorage.getItem(KEY);DB=raw?clean(JSON.parse(raw)):clean(null)}
+  catch(e){DB=clean(null);if(raw)try{localStorage.setItem(KEY+'-defekt',raw)}catch(_){}}
 }
 function write(){
   try{localStorage.setItem(KEY,JSON.stringify(DB));broken=false}catch(e){broken=true}
@@ -93,7 +96,7 @@ function backupInfo(){
   $('bkInfo').textContent=isDay(t)?'Letzte Sicherung: '+fmt(t,{day:'numeric',month:'long',year:'numeric'}):'Noch nie gesichert.';
 }
 async function backup(){
-  const txt=JSON.stringify({app:'jaz',v:1,cfg:DB.cfg||S,days:DB.days},null,1),name='JAZ-Sicherung-'+today()+'.json',msg=$('bkMsg');
+  const txt=JSON.stringify({app:'jaz',v:1,std8:true,cfg:DB.cfg||S,days:DB.days},null,1),name='JAZ-Sicherung-'+today()+'.json',msg=$('bkMsg');
   const done=()=>{try{localStorage.setItem('jaz-backup',today())}catch(e){}backupInfo()};
   msg.hidden=true;
   try{ // Handy: Teilen-Menü, damit die Datei an einen sicheren Ort kommt
@@ -107,7 +110,7 @@ async function pick(file){
   const msg=$('bkMsg');incoming=null;$('bkAsk').hidden=true;msg.hidden=false;
   let o=null;try{if(file.size<2e7)o=JSON.parse(await file.text())}catch(e){}
   if(!o||o.app!=='jaz'){msg.textContent='Das ist keine Sicherung dieser App. Wähle eine Datei namens „JAZ-Sicherung-…json“.';return}
-  incoming=clean(o);const ks=Object.keys(incoming.days),over=ks.filter(k=>stored(k)&&JSON.stringify(clean({days:{[k]:stored(k)}}).days[k])!==JSON.stringify(incoming.days[k])).length;
+  incoming=clean(o);const ks=Object.keys(incoming.days),over=ks.filter(k=>stored(k)&&JSON.stringify(clean({std8:true,days:{[k]:stored(k)}}).days[k])!==JSON.stringify(incoming.days[k])).length;
   msg.textContent=`Die Sicherung enthält ${nDays(ks.length)}. `+(over?`${nDays(over)} auf diesem Gerät ${over===1?'wird':'werden'} dabei überschrieben. `:'')+'JAZ-Stand und Einstellungen werden ersetzt.';
   $('bkAsk').hidden=false;
 }
@@ -197,11 +200,16 @@ function drawRules(){
   $('rules').innerHTML=S.rules.map((r,i)=>`<div class="rr"><span>über</span><input id="r${i}h" aria-label="Schwelle Regel ${i+1}" data-r="${i}" data-k="h" value="${esc(r.h)}"><span>h →</span><input id="r${i}p" aria-label="Pause Regel ${i+1} in Minuten" type="number" inputmode="numeric" data-r="${i}" data-k="p" value="${esc(r.p)}"><span>min</span><button class="x" data-rdel="${i}" aria-label="Regel ${i+1} löschen">✕</button></div>`).join('');
 }
 function fillCfg(){$('mode').value=S.mode;$('soll').value=S.soll;$('basis').value=S.basis;drawRules();drawDef()}
-// Default = Pausenregeln und Schwelle nach Arbeitsgesetz; der Knopf erscheint nur, wenn etwas davon abweicht
+// Default = Soll 8:00, Pausenregeln und Schwelle nach Arbeitsgesetz; der Knopf erscheint nur, wenn etwas davon abweicht
 function drawDef(){
-  const n=r=>JSON.stringify(rulesOf({rules:r})),ok=S.basis==='net'&&S.rules.length===DEF.length&&n(S.rules)===n(DEF);
+  const n=r=>JSON.stringify(rulesOf({rules:r})),ok=S.basis==='net'&&dur(S.soll)===480&&S.rules.length===DEF.length&&n(S.rules)===n(DEF);
   $('resetR').hidden=ok;$('defInfo').className=ok?'sub':'sub neg';
-  $('defInfo').textContent=ok?'Default aktiv: über 5½ h 15 min, über 7 h 30 min, über 9 h 60 min.':'Geändert, weicht vom Default ab.';
+  $('defInfo').textContent=ok?'Default aktiv: Soll 8:00, Pause über 5½ h 15 min, über 7 h 30 min, über 9 h 60 min.':'Geändert, weicht vom Default ab.';
+}
+// Gilt für heute und neue Tage, ein aussergewöhnlicher Einsatz behält 0:00
+function setSoll(v){
+  S.soll=$('soll').value=v;
+  if(V===today()){if(!D.extra)D.soll=v}else{const d=stored(today());if(d&&!d.extra)put('days/'+today(),{...d,soll:v})}
 }
 function saveCfg(){
   put('config/settings',S);
@@ -357,7 +365,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   if(!ready)return;const t=e.target,ds=t.dataset;
-  if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()&&!D.extra)D.soll=S.soll;else if(V!==today()){const d=stored(today());if(d&&!d.extra)put('days/'+today(),{...d,soll:S.soll})}saveCfg()}
+  if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}setSoll(hm(v));saveCfg()}
   else if(t.id==='mode'){S.mode=t.value==='schicht'?'schicht':'tag';saveCfg()}
   else if(t.id==='extra'){D.extra=t.checked;if(!D.extra)delete D.extra;D.soll=D.extra?'0:00':S.soll;touch()}
   else if(t.id==='basis'){S.basis=t.value;saveCfg()}
@@ -382,7 +390,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='delDay'){if(!armed){armed=true;b.textContent='Wirklich löschen?'}else{put('days/'+V,null);load()}}
   else if(ds.rdel!=null){S.rules.splice(+ds.rdel,1);drawRules();saveCfg()}
   else if(b.id==='addR'){S.rules.push({h:'',p:''});drawRules();drawDef()}
-  else if(b.id==='resetR'){S.rules=clone(DEF);S.basis='net';$('basis').value='net';drawRules();saveCfg()}
+  else if(b.id==='resetR'){S.rules=clone(DEF);S.basis='net';$('basis').value='net';setSoll('8:00');drawRules();saveCfg()}
 });
 let lastT=today();
 function tick(){
