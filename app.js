@@ -23,7 +23,7 @@ const fmt=(k,o)=>dt(k).toLocaleDateString('de-CH',o);
 
 /* ---------- Speicher: nur auf diesem Gerät ---------- */
 const KEY='jaz-v1';
-const S0=()=>({mode:'tag',soll:'8:24',saldo:'',saldoDate:'',basis:'net',rules:clone(DEF)});
+const S0=()=>({mode:'tag',soll:'8:00',saldo:'',saldoDate:'',basis:'net',rules:clone(DEF)});
 let ready=false,broken=false,DB={cfg:null,days:{}};
 let S=S0(),V=today(),M=V.slice(0,7),D=null,seen='';
 // Tagarbeit: Sa/So sind gesperrt, bis der Einsatz für diesen Tag aktiviert ist oder schon Zeiten erfasst sind
@@ -44,10 +44,10 @@ const okDur=(s,d)=>typeof s==='string'&&dur(s)!=null?s.trim():d;
 const okBasis=b=>b==='gross'?'gross':'net';
 function clean(o){
   const r={cfg:null,days:{}};if(!o||typeof o!=='object')return r;
-  const c=o.cfg;if(c&&typeof c==='object')r.cfg={mode:c.mode==='schicht'?'schicht':'tag',soll:okDur(c.soll,'8:24'),saldo:okDur(c.saldo,''),saldoDate:isDay(String(c.saldoDate))?c.saldoDate:'',basis:okBasis(c.basis),rules:okRules(c.rules)};
+  const c=o.cfg;if(c&&typeof c==='object')r.cfg={mode:c.mode==='schicht'?'schicht':'tag',soll:okDur(c.soll,'8:00'),saldo:okDur(c.saldo,''),saldoDate:isDay(String(c.saldoDate))?c.saldoDate:'',basis:okBasis(c.basis),rules:okRules(c.rules)};
   for(const[k,d]of Object.entries(o.days&&typeof o.days==='object'?o.days:{})){
     if(!isDay(k)||!d||typeof d!=='object')continue;
-    const x={start:okT(d.start),end:okT(d.end),pauses:(Array.isArray(d.pauses)?d.pauses:[]).slice(0,30).map(p=>({s:okT(p&&p.s),e:okT(p&&p.e)})),soll:okDur(d.soll,'8:24'),basis:okBasis(d.basis),rules:okRules(d.rules)};
+    const x={start:okT(d.start),end:okT(d.end),pauses:(Array.isArray(d.pauses)?d.pauses:[]).slice(0,30).map(p=>({s:okT(p&&p.s),e:okT(p&&p.e)})),soll:okDur(d.soll,'8:00'),basis:okBasis(d.basis),rules:okRules(d.rules)};
     if(d.extra===true)x.extra=true;
     if(d.noPause===true)x.noPause=true;
     if(x.extra||x.noPause||hasTimes(x))r.days[k]=x;
@@ -269,7 +269,8 @@ function drawDay(isT){
   const merged=[];for(const c of cand){const l=merged[merged.length-1];if(l&&l.t===c.t&&!l.to&&!c.to){l.label+=' · '+c.label;l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
   const row=(t,label,kind,lim)=>{const c=C[t]||K(st,t),dj=c.net-soll;
     return `<div class="c ${kind}"><div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div><div class="j num ${cls(dj)}">${sg(dj)}</div>
-    <div class="m num">Effektiv ${hm(c.net)} · Pause ${hm(c.pz)}${c.ded?` + ${c.ded} min Abzug`:''}${cnt?` · JAZ neu ${sg(before+dj)}`:''}</div>${lim!=null?`<div class="lim num">Grenze ${clk(lim)}: ${hm(D.basis==='gross'?C[lim].g:C[lim].raw)} h ${D.basis==='gross'?'anwesend':'Arbeit'}, ${C[lim].ded?C[lim].ded+' min':'kein'} Abzug = effektiv ${hm(C[lim].net)}. Ab ${clk(lim+1)}: ${C[lim+1].ded} min Abzug = effektiv ${hm(C[lim+1].net)}.</div>`:''}</div>`};
+    <div class="m num">Effektiv ${hm(c.net)} · Pause ${hm(c.pz)}${c.ded?` + ${c.ded} min Abzug`:''}</div>${lim!=null?`<div class="lim num">Grenze ${clk(lim)}: ${hm(D.basis==='gross'?C[lim].g:C[lim].raw)} h ${D.basis==='gross'?'anwesend':'Arbeit'}, ${C[lim].ded?C[lim].ded+' min':'kein'} Abzug = effektiv ${hm(C[lim].net)}. Ab ${clk(lim+1)}: ${C[lim+1].ded} min Abzug = effektiv ${hm(C[lim+1].net)}.</div>`:''}</div>`};
+  $('diffInfo').textContent=`Plus oder Minus gegenüber deinem Soll von ${hm(soll)} h.`;
   const badRow=c=>`<div class="c bad"><div class="tt num">${clk(c.t)}<br>– ${clk(c.to)}</div><div class="d">Sinnlos: Du verlierst Zeit für nichts!</div>
     <div class="m num">Der Abzug steigt um ${c.lost} min. Du bekommst nicht mehr als um ${clk(c.t-1)} (effektiv ${hm(C[c.t-1].net)}). Erst ab ${clk(c.to+1)} bringt Weiterarbeiten wieder etwas.</div></div>`;
   $('cands').innerHTML=merged.map(c=>c.to?badRow(c):row(c.t,c.label,c.kind,c.lim)).join('');
@@ -297,7 +298,7 @@ function drawMonth(){
   }
   $('cal').innerHTML=['Mo','Di','Mi','Do','Fr','Sa','So'].map((w,i)=>`<span${i===0&&lead?'':''}>${w}</span>`).join('')+'<i></i>'.repeat(lead)+cells;
   $('mNet').textContent=hm(net);$('mSoll').textContent=hm(soll);$('mDiff').textContent=sg(net-soll);$('mDiff').className='num '+cls(net-soll);
-  $('hist').innerHTML=rows.reverse().join('')||'<p class="empty">In diesem Monat ist noch nichts erfasst. Tippe im Kalender auf einen Tag, um ihn nachzutragen.</p>';
+  $('hist').innerHTML=(rows.length?'<div class="colh"><span>Tag</span><span>JAZ + / −</span></div>':'')+rows.reverse().join('')||'<p class="empty">In diesem Monat ist noch nichts erfasst. Tippe im Kalender auf einen Tag, um ihn nachzutragen.</p>';
 }
 const month=n=>{const d=dt(M+'-01');d.setMonth(d.getMonth()+n);M=iso(d).slice(0,7);if(ready)drawMonth()};
 
