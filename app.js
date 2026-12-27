@@ -1,5 +1,6 @@
 'use strict';
 {
+const VER=3; // gleich wie in sw.js
 const $=id=>document.getElementById(id);
 const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -249,7 +250,7 @@ function drawDay(isT){
   const K=(a,b)=>calc(a,b,P,R,D.basis);
   const lo=Math.max(st+1,...P.map(p=>p.e)),hi=st+16*60,C={};
   for(let m=lo-1;m<=hi;m++)C[m]=K(st,m);
-  const cand=[],warn=[];
+  const cand=[];
   const first=(t,from)=>{for(let m=from;m<=hi;m++)if(C[m].net>=t)return m;return null};
   const add=(t,label,kind,lim)=>{if(t!=null)cand.push({t,label,kind,lim})};
   add(first(soll,lo),'Soll erreicht','main');
@@ -261,16 +262,17 @@ function drawDay(isT){
       const g=m-1,at=D.basis==='gross'?C[g].g:C[g].raw; // Vorschlag mit 5 min Reserve, Grenze nur als Beispiel
       add(Math.max(lo,g-5),`Sicher unter ${hm(at)} h`,'',g);
       let k=null;for(let j=m+1;j<=hi;j++)if(C[j].net>=bs){k=j;break}
-      if(k!=null)warn.push(`Zwischen ${clk(m)} und ${clk(k-1)} zu gehen lohnt sich nicht: Der Abzug ist ${lost} min höher, du bekommst weniger gutgeschrieben als um ${clk(m-1)}.`)
+      if(k!=null)cand.push({t:m,to:k,lost,kind:'bad'})
     }
   }
   cand.sort((a,b)=>a.t-b.t);
-  const merged=[];for(const c of cand){const l=merged[merged.length-1];if(l&&l.t===c.t){l.label+=' · '+c.label;l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
+  const merged=[];for(const c of cand){const l=merged[merged.length-1];if(l&&l.t===c.t&&!l.to&&!c.to){l.label+=' · '+c.label;l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
   const row=(t,label,kind,lim)=>{const c=C[t]||K(st,t),dj=c.net-soll;
     return `<div class="c ${kind}"><div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div><div class="j num ${cls(dj)}">${sg(dj)}</div>
     <div class="m num">Effektiv ${hm(c.net)} · Pause ${hm(c.pz)}${c.ded?` + ${c.ded} min Abzug`:''}${cnt?` · JAZ neu ${sg(before+dj)}`:''}</div>${lim!=null?`<div class="lim num">Grenze ${clk(lim)}: ${hm(D.basis==='gross'?C[lim].g:C[lim].raw)} h ${D.basis==='gross'?'anwesend':'Arbeit'}, ${C[lim].ded?C[lim].ded+' min':'kein'} Abzug = effektiv ${hm(C[lim].net)}. Ab ${clk(lim+1)}: ${C[lim+1].ded} min Abzug = effektiv ${hm(C[lim+1].net)}.</div>`:''}</div>`};
-  $('cands').innerHTML=merged.map(c=>row(c.t,c.label,c.kind,c.lim)).join('');
-  $('warns').innerHTML=warn.map(w=>`<p class="warn">${esc(w)}</p>`).join('');
+  const badRow=c=>`<div class="c bad"><div class="tt num">${clk(c.t)}<br>– ${clk(c.to)}</div><div class="d">Sinnlos: Du verlierst Zeit für nichts!</div>
+    <div class="m num">Der Abzug steigt um ${c.lost} min. Du bekommst nicht mehr als um ${clk(c.t-1)} (effektiv ${hm(C[c.t-1].net)}). Erst ab ${clk(c.to+1)} bringt Weiterarbeiten wieder etwas.</div></div>`;
+  $('cands').innerHTML=merged.map(c=>c.to?badRow(c):row(c.t,c.label,c.kind,c.lim)).join('');
   const pe=adj(tm(D.end));
   $('plan').innerHTML=pe!=null&&pe>st?row(pe,'Dein geplantes Ende','plan main'):'';
   const se=merged.find(c=>c.kind==='main');
@@ -405,9 +407,17 @@ $('instBtn').addEventListener('click',async()=>{if(!ask)return;ask.prompt();awai
 addEventListener('appinstalled',()=>{$('inst').hidden=true});
 
 if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){
+  let reg=null;
   const had=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!broken)note('Eine neue Version ist da.',true)});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{reg=r}).catch(()=>{});
+  // Installierte Apps bleiben oft tagelang offen: bei jeder Rückkehr nach einer neuen Version schauen
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&reg)reg.update().catch(()=>{})});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(!had||broken)return;
+    // Direkt nach dem Öffnen von selbst neu laden, sonst nur fragen, damit niemand beim Tippen unterbrochen wird
+    if(performance.now()<15000&&!typing()&&setAt==null&&$('saldo').value==='')location.reload();else note('Eine neue Version ist da.',true);
+  });
 }
+$('ver').textContent='Version '+VER;
 boot();
 }
