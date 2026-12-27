@@ -69,11 +69,11 @@ input.bad{border-color:var(--red);color:var(--neg);background:light-dark(#fdeaed
 .c .d{font-size:15px;font-weight:600}
 .c .j span{display:block}
 .c .j .neg{color:var(--neg)}
+.c .m.ok{color:var(--ink);font-size:15px;font-weight:800}
 .c .tt.neg{color:var(--neg)}
 .c .tt small{display:block;font-size:13px;font-weight:600;font-stretch:100%}
 .c .m{grid-column:2/4;font-size:13px;color:var(--grey)}
 .c .j{font-size:18px;font-weight:800;text-align:end}
-.c.plan{background:var(--field);padding-inline:10px;border-radius:6px;border:0;margin:8px 0}
 .warn{border-left:4px solid var(--red);padding:8px 12px;font-size:14px;margin:10px 0 0;background:var(--field)}
 
 #jazNow{font-size:clamp(44px,14vw,72px);line-height:1;font-weight:800;font-stretch:112%;letter-spacing:-.02em}

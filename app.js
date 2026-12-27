@@ -265,11 +265,13 @@ function drawDay(isT){
   add(first(soll,lo),'Soll erreicht','main');
   for(let m=lo;m<=hi;m++){
     if(C[m].ded>C[m-1].ded){
-      const lost=C[m].ded-C[m-1].ded,bs=C[m-1].net;
+      const bs=C[m-1].net;
       const g=m-1; // Vorschlag mit 5 min Reserve vor der festen Grenze
       add(Math.max(lo,g-5),'','',g);
       let k=null;for(let j=m+1;j<=hi;j++)if(C[j].net>=bs){k=j;break}
-      if(k!=null)cand.push({t:m,to:k,lost,kind:'bad'})
+      // Wieder sinnvoll, sobald mindestens die Hälfte der zusätzlichen Anwesenheit gutgeschrieben wird
+      let ok=null;for(let j=m;j<=hi;j++)if(C[j].net>bs&&(C[j].net-bs)*2>=j-g){ok=j;break}
+      if(k!=null)cand.push({t:m,to:k,ok,kind:'bad'})
     }
   }
   cand.sort((a,b)=>a.t-b.t);
@@ -281,10 +283,9 @@ function drawDay(isT){
     <div class="m num">${lim!=null?`Um ${clk(t)}: `:''}Anwesend ${hm(c.g)} − Pause ${hm(c.pz+c.ded)} = Arbeit ${hm(c.net)}</div></div>`};
   $('diffInfo').textContent=`Plus oder Minus gegenüber deinem Soll von ${hm(soll)} h. Rot ist die feste Grenze ohne Puffer, schwarz deine Zeit mit 5 min Puffer.`;
   const badRow=c=>`<div class="c bad"><div class="tt num">${clk(c.t)}<br>– ${clk(c.to)}</div><div class="d">Sinnlos: Du verlierst Zeit für nichts!</div>
-    <div class="m num">Ab ${clk(c.t)} werden ${C[c.t].pz+C[c.t].ded} statt ${C[c.t-1].pz+C[c.t-1].ded} min Pause abgezogen. Du bekommst nicht mehr als um ${clk(c.t-1)} (Arbeit ${hm(C[c.t-1].net)}). Erst ab ${clk(c.to+1)} bringt Weiterarbeiten wieder etwas.</div></div>`;
+    <div class="m num">Ab ${clk(c.t)} werden ${C[c.t].pz+C[c.t].ded} statt ${C[c.t-1].pz+C[c.t-1].ded} min Pause abgezogen. Bis ${clk(c.to)} bekommst du nicht mehr als um ${clk(c.t-1)} (Arbeit ${hm(C[c.t-1].net)}).</div>${c.ok==null?'':`<div class="m num ok">Wieder sinnvoll ab ${clk(c.ok)}: ${c.ok-c.t+1} min länger da, ${C[c.ok].net-C[c.t-1].net} min gutgeschrieben.</div>`}</div>`;
   $('cands').innerHTML=merged.map(c=>c.to?badRow(c):row(c.t,c.label,c.kind,c.lim)).join('');
   const pe=adj(tm(D.end));
-  $('plan').innerHTML=pe!=null&&pe>st?row(pe,'Dein geplantes Ende','plan main'):'';
   const se=merged.find(c=>c.kind==='main');
   // Die Werte darunter gehören immer zur grossen Zeit: geplantes Ende, sonst Ende bei Sollzeit. Nur während der Arbeit zeigen sie den Stand bis jetzt
   const plan=pe!=null&&pe>st&&(live||now<st),big=plan?pe:se?se.t:null,at=!plan&&live?now:live||now<st?big:null;
