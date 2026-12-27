@@ -191,7 +191,7 @@ function drawPauses(){
 function drawRules(){
   $('rules').innerHTML=S.rules.map((r,i)=>`<div class="rr"><span>über</span><input id="r${i}h" aria-label="Schwelle Regel ${i+1}" data-r="${i}" data-k="h" value="${esc(r.h)}"><span>h →</span><input id="r${i}p" aria-label="Pause Regel ${i+1} in Minuten" type="number" inputmode="numeric" data-r="${i}" data-k="p" value="${esc(r.p)}"><span>min</span><button class="x" data-rdel="${i}" aria-label="Regel ${i+1} löschen">✕</button></div>`).join('');
 }
-function fillCfg(){$('mode').value=S.mode;$('soll').value=S.soll;$('saldo').value=S.saldo;$('saldoDate').value=S.saldoDate;$('basis').value=S.basis;drawRules()}
+function fillCfg(){$('mode').value=S.mode;$('soll').value=S.soll;$('basis').value=S.basis;drawRules()}
 function saveCfg(){
   put('config/settings',S);
   if(V===today()){D.basis=S.basis;D.rules=clone(S.rules);if(stored(V))touch()}
@@ -204,11 +204,11 @@ function compute(){
   $('today').hidden=isT;
   if(!ready||!D)return;
   $('delDay').hidden=!stored(V);
-  drawDay(isT);drawMonth();
+  drawDay(isT);drawMonth();drawSaldo();
   const b=balance(shift(T,1)),el=$('jazNow');
   el.textContent=sg(b);el.className='num '+cls(b);
   const td=stored(T),r=td&&result(T,td);
-  $('jazSub').textContent=S.saldo===''?'Trag unten deinen aktuellen Stand ein.':r&&r.done&&counts(T)?'Stand jetzt, heute eingerechnet':'Stand jetzt, ohne den heutigen Tag';
+  $('jazSub').textContent=S.saldo===''?'Trag deinen aktuellen Stand ein, ab dann rechnet die App.':r&&r.done&&counts(T)?'Stand jetzt, heute eingerechnet':'Stand jetzt, ohne den heutigen Tag';
 }
 function drawDay(isT){
   const st=tm(D.start),soll=dur(D.soll)??0,R=rulesOf(D),hint=$('hint'),before=balance(V),cnt=counts(V);
@@ -227,7 +227,7 @@ function drawDay(isT){
   if(bad){$('bigEnd').textContent='–:–';stat('–','–',null);hint.className='neg';hint.textContent='Korrigiere die rot markierte Pause. Vorher lässt sich nichts berechnen, und der Tag zählt nicht zum JAZ.';return}
   if(fin){
     $('bigEnd').textContent=clk(tm(D.end));stat(hm(res.net),hm(res.pz+res.ded),res.diff);
-    hint.textContent=(res.ded?`Davon ${res.ded} min automatischer Pausenabzug. `:'')+(cnt?`JAZ nach diesem Tag: ${sg(before+res.diff)}.`:'Liegt vor dem Datum deines JAZ-Stands und zählt nicht dazu.');return;
+    hint.textContent=(res.ded?`Davon ${res.ded} min automatischer Pausenabzug. `:'')+(cnt?`JAZ nach diesem Tag: ${sg(before+res.diff)}.`:'Liegt vor deinem zuletzt eingetragenen JAZ-Stand und zählt nicht dazu.');return;
   }
   const adj=m=>m==null?null:(m<st?m+1440:m);
   const now=nowRel(V),live=now>=st&&now-st<=960;
@@ -287,6 +287,24 @@ function drawMonth(){
 }
 const month=n=>{const d=dt(M+'-01');d.setMonth(d.getMonth()+n);M=iso(d).slice(0,7);if(ready)drawMonth()};
 
+/* ---------- JAZ-Stand setzen ---------- */
+let fixing=false,undo=null;
+function drawSaldo(){const first=S.saldo==='';$('saldoBox').hidden=!first&&!fixing;$('saldoFix').hidden=first||fixing;$('saldoNo').hidden=first;$('saldoDone').hidden=!undo}
+function setSaldo(){
+  const v=dur($('saldo').value);$('saldoErr').hidden=v!=null;
+  if(v==null){$('saldoErr').textContent='Schreib den Stand als Stunden:Minuten, z. B. 12:30 oder -3:15.';$('saldo').focus();return}
+  // Eingetragen wird der Stand von jetzt. Läuft noch die Schicht von gestern, zählt sie nachher dazu
+  const T=today(),y=shift(T,-1),yd=stored(y),ys=yd&&tm(yd.start),from=ys!=null&&!result(y,yd).done&&nowRel(y)-ys<960?y:T;
+  let b=v;for(const k of allKeys())if(k>=from){const r=result(k,stored(k));if(r.done)b-=r.diff} // Rest vor "from", damit spätere Korrekturen von heute mitzählen
+  undo={saldo:S.saldo,saldoDate:S.saldoDate};S.saldo=sg(b).replace('−','-');S.saldoDate=from;
+  fixing=false;$('saldo').value='';$('saldoMsg').textContent='Neuer Stand: '+sg(v);saveCfg();
+}
+$('saldoFix').addEventListener('click',()=>{fixing=true;undo=null;$('saldo').value='';drawSaldo();$('saldo').focus()});
+$('saldoNo').addEventListener('click',()=>{fixing=false;$('saldoErr').hidden=true;drawSaldo()});
+$('saldoOk').addEventListener('click',setSaldo);
+$('saldo').addEventListener('keydown',e=>{if(e.key==='Enter')setSaldo()});
+$('saldoUndo').addEventListener('click',()=>{if(!undo)return;Object.assign(S,undo);undo=null;saveCfg()});
+
 /* ---------- Eingaben ---------- */
 let armed=false;
 document.addEventListener('input',e=>{
@@ -301,12 +319,6 @@ document.addEventListener('change',e=>{
   if(!ready)return;const t=e.target,ds=t.dataset;
   if(t.id==='dsoll'){const v=dur(t.value);if(v==null||v<0)t.value=D.soll;else{t.value=D.soll=hm(v);touch()}}
   else if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()&&!D.extra){D.soll=S.soll;$('dsoll').value=D.soll}saveCfg()}
-  else if(t.id==='saldo'){
-    const v=t.value.trim()===''?0:dur(t.value);$('saldoErr').hidden=v!=null;
-    if(v==null){$('saldoErr').textContent='Das verstehe ich nicht. Schreib den Stand als Stunden:Minuten, z. B. 12:30 oder -3:15.';return}
-    S.saldo=t.value.trim()===''?'':sg(v).replace('−','-');t.value=S.saldo;if(S.saldo&&!S.saldoDate)$('saldoDate').value=S.saldoDate=today();saveCfg();
-  }
-  else if(t.id==='saldoDate'){S.saldoDate=t.value;saveCfg()}
   else if(t.id==='mode'){S.mode=t.value==='schicht'?'schicht':'tag';saveCfg()}
   else if(t.id==='extra'){D.extra=t.checked;if(!D.extra)delete D.extra;D.soll=D.extra?'0:00':S.soll;$('dsoll').value=D.soll;touch()}
   else if(t.id==='basis'){S.basis=t.value;saveCfg()}
