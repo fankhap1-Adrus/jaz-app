@@ -1,0 +1,361 @@
+'use strict';
+{
+const $=id=>document.getElementById(id);
+const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
+const clone=o=>JSON.parse(JSON.stringify(o));
+const p2=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const dt=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const shift=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
+const today=()=>iso(new Date());
+const tm=s=>{const m=/^\s*(\d{1,2})[:.](\d{2})/.exec(s||'');return m?(+m[1])*60+(+m[2]):null};
+const dur=s=>{const m=/^\s*([+\-−–]?)\s*(\d{1,4})(?:[:.](\d{1,2}))?\s*$/.exec(s||'');if(!m||+(m[3]||0)>59)return null;const v=(+m[2])*60+(+(m[3]||0));return m[1]&&m[1]!=='+'?-v:v};
+const nowM=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+// Minuten seit Mitternacht des Tages k, auch wenn dieser vorbei ist
+const nowRel=k=>Math.round((dt(today())-dt(k))/864e5)*1440+nowM();
+const hm=m=>{m=Math.round(m);const s=m<0?'−':'';m=Math.abs(m);return s+Math.floor(m/60)+':'+p2(m%60)};
+const sg=m=>(m>0?'+':'')+hm(m);
+const clk=m=>{m=((Math.round(m)%1440)+1440)%1440;return p2(Math.floor(m/60))+':'+p2(m%60)};
+const cls=m=>m>0?'pos':m<0?'neg':'';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(k,o)=>dt(k).toLocaleDateString('de-CH',o);
+
+/* ---------- Speicher: nur auf diesem Gerät ---------- */
+const KEY='jaz-v1';
+const S0=()=>({soll:'8:24',saldo:'',saldoDate:'',basis:'net',rules:clone(DEF)});
+let ready=false,broken=false,DB={cfg:null,days:{}};
+let S=S0(),V=today(),M=V.slice(0,7),D=null,seen='';
+const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k)&&iso(dt(k))===k;
+const stored=k=>Object.hasOwn(DB.days,k)?DB.days[k]:null;
+const allKeys=()=>Object.keys(DB.days).sort();
+const note=(s,btn)=>{$('net').hidden=!s;$('netTxt').textContent=s||'';$('netBtn').hidden=!btn};
+
+// Prüft fremde Daten (Sicherung, alter Speicher) und lässt nur Brauchbares durch
+const okT=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?s:'';
+const okRules=r=>Array.isArray(r)?r.slice(0,20).map(x=>({h:String(x&&x.h||'').slice(0,6),p:Math.max(0,Math.min(600,+(x&&x.p)||0))})):clone(DEF);
+const okDur=(s,d)=>typeof s==='string'&&dur(s)!=null?s.trim():d;
+const okBasis=b=>b==='gross'?'gross':'net';
+function clean(o){
+  const r={cfg:null,days:{}};if(!o||typeof o!=='object')return r;
+  const c=o.cfg;if(c&&typeof c==='object')r.cfg={soll:okDur(c.soll,'8:24'),saldo:okDur(c.saldo,''),saldoDate:isDay(String(c.saldoDate))?c.saldoDate:'',basis:okBasis(c.basis),rules:okRules(c.rules)};
+  for(const[k,d]of Object.entries(o.days&&typeof o.days==='object'?o.days:{})){
+    if(!isDay(k)||!d||typeof d!=='object')continue;
+    const x={start:okT(d.start),end:okT(d.end),pauses:(Array.isArray(d.pauses)?d.pauses:[]).slice(0,30).map(p=>({s:okT(p&&p.s),e:okT(p&&p.e)})),soll:okDur(d.soll,'8:24'),basis:okBasis(d.basis),rules:okRules(d.rules)};
+    if(x.start||x.end||x.pauses.some(p=>p.s||p.e))r.days[k]=x;
+  }
+  return r;
+}
+function read(){
+  let raw=null;
+  try{raw=localStorage.getItem(KEY);DB=raw?clean(JSON.parse(raw)):{cfg:null,days:{}}}
+  catch(e){DB={cfg:null,days:{}};if(raw)try{localStorage.setItem(KEY+'-defekt',raw)}catch(_){}}
+}
+function write(){
+  try{localStorage.setItem(KEY,JSON.stringify(DB));broken=false}catch(e){broken=true}
+  $('sync').textContent=broken?'Nicht gespeichert':'Gespeichert';
+  if(broken)note('Dein Browser lässt das Speichern nicht zu. Öffne die App nicht im privaten Modus und prüfe den freien Speicherplatz.');else if($('netBtn').hidden)note('');
+}
+function put(path,v){
+  if(path==='config/settings')DB.cfg=clone(v);
+  else{const k=path.slice(5);if(v)DB.days[k]=clone(v);else delete DB.days[k]}
+  write();
+}
+function readCfg(){S={...S0(),...(DB.cfg?clone(DB.cfg):{})}}
+function boot(){
+  read();readCfg();ready=true;
+  // Schicht über Mitternacht: gestern offen und jünger als 16 h -> dort weiterfahren
+  const y=shift(today(),-1),yd=stored(y),ys=yd&&tm(yd.start);
+  if(ys!=null&&!yd.end&&!stored(today())&&nowRel(y)-ys<960){V=y;M=V.slice(0,7)}
+  $('sync').textContent='';load();backupInfo();
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
+}
+// Änderungen aus einem zweiten Fenster übernehmen, aber nie ein Feld umbauen, in dem gerade getippt wird
+const typing=()=>{const a=document.activeElement;return a&&/INPUT|SELECT/.test(a.tagName)&&$('fs').contains(a)};
+function sync(){if(typing()){compute();return}const s=JSON.stringify(stored(V));readCfg();if(s!==seen)load();else{fillCfg();compute()}}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(ready&&!typing())sync()},0));
+addEventListener('storage',e=>{if(ready&&(e.key===KEY||e.key===null)){read();sync()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ready)tick()});
+
+/* ---------- Sicherung ---------- */
+let incoming=null;
+const nDays=n=>n===1?'1 Tag':n+' Tage';
+function backupInfo(){
+  let t='';try{t=localStorage.getItem('jaz-backup')||''}catch(e){}
+  $('bkInfo').textContent=isDay(t)?'Letzte Sicherung: '+fmt(t,{day:'numeric',month:'long',year:'numeric'}):'Noch nie gesichert.';
+}
+async function backup(){
+  const txt=JSON.stringify({app:'jaz',v:1,cfg:DB.cfg||S,days:DB.days},null,1),name='JAZ-Sicherung-'+today()+'.json',msg=$('bkMsg');
+  const done=()=>{try{localStorage.setItem('jaz-backup',today())}catch(e){}backupInfo()};
+  msg.hidden=true;
+  try{ // Handy: Teilen-Menü, damit die Datei an einen sicheren Ort kommt
+    const f=new File([txt],name,{type:'application/json'});
+    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});done();return}
+  }catch(e){if(e&&e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  done();msg.hidden=false;msg.textContent='Die Datei '+name+' liegt bei deinen Downloads.';
+}
+async function pick(file){
+  const msg=$('bkMsg');incoming=null;$('bkAsk').hidden=true;msg.hidden=false;
+  let o=null;try{if(file.size<2e7)o=JSON.parse(await file.text())}catch(e){}
+  if(!o||o.app!=='jaz'){msg.textContent='Das ist keine Sicherung dieser App. Wähle eine Datei namens „JAZ-Sicherung-…json“.';return}
+  incoming=clean(o);const ks=Object.keys(incoming.days),over=ks.filter(k=>stored(k)&&JSON.stringify(clean({days:{[k]:stored(k)}}).days[k])!==JSON.stringify(incoming.days[k])).length;
+  msg.textContent=`Die Sicherung enthält ${nDays(ks.length)}. `+(over?`${nDays(over)} auf diesem Gerät ${over===1?'wird':'werden'} dabei überschrieben. `:'')+'JAZ-Stand und Einstellungen werden ersetzt.';
+  $('bkAsk').hidden=false;
+}
+function restore(){
+  if(!incoming)return;Object.assign(DB.days,incoming.days);if(incoming.cfg)DB.cfg=incoming.cfg;
+  const n=Object.keys(incoming.days).length;incoming=null;$('bkAsk').hidden=true;write();readCfg();load();
+  $('bkMsg').textContent=broken?'Das Einlesen konnte nicht gespeichert werden.':`Eingelesen: ${nDays(n)}.`;
+}
+
+/* ---------- Rechnen ---------- */
+const rulesOf=d=>(d.rules||[]).map(r=>({h:dur(r.h),p:+r.p||0})).filter(r=>r.h!=null&&r.p>0).sort((a,b)=>a.h-b.h);
+function calc(st,end,P,R,basis){
+  const g=end-st;let pz=0;
+  for(const p of P)pz+=Math.max(0,Math.min(p.e,end)-Math.max(p.s,st));
+  const raw=g-pz,b=basis==='gross'?g:raw;let req=0;
+  for(const r of R)if(b>r.h)req=Math.max(req,r.p);
+  const ded=Math.max(0,req-pz);
+  return{g,pz,raw,req,ded,net:raw-ded};
+}
+// Überlappende Pausen zusammenlegen, damit keine Minute doppelt zählt
+const merge=P=>{const o=[];for(const p of [...P].sort((a,b)=>a.s-b.s)){const l=o[o.length-1];if(l&&p.s<=l.e)l.e=Math.max(l.e,p.e);else o.push({...p})}return o};
+// Unplausible Pausen: je Pause eine Fehlermeldung oder ''
+function pauseErrs(k,d){
+  const st=tm(d.start),en=tm(d.end),L=d.pauses||[];if(st==null)return L.map(()=>'');
+  const adj=m=>m==null?null:m<st?m+1440:m,end=adj(en),Q=L.map(p=>({s:adj(tm(p.s)),e:adj(tm(p.e))}));
+  return Q.map((p,i)=>{
+    if(p.s==null)return p.e==null?'':'Der Beginn fehlt.';
+    if(end!=null?p.s>end:p.s-st>960)return p.s>=1440&&st<p.s-1440+720?`Die Pause beginnt vor deinem Arbeitsstart um ${clk(st)}.`:end!=null?`Die Pause beginnt nach deinem Arbeitsende um ${clk(end)}.`:'Die Pause liegt ausserhalb deiner Arbeitszeit.';
+    if(p.e==null){
+      if(Q.some((q,j)=>j!==i&&q.s!=null&&q.s>p.s))return'Das Ende fehlt, danach ist schon eine weitere Pause erfasst.';
+      return end!=null&&end<=nowRel(k)?'Das Ende fehlt, der Arbeitstag ist aber schon vorbei.':'';
+    }
+    if(p.e===p.s)return'Beginn und Ende sind gleich, die Pause dauert 0 Minuten.';
+    if(p.e<p.s)return'Das Ende liegt vor dem Beginn.';
+    if(end!=null&&p.e>end)return`Die Pause endet nach deinem Arbeitsende um ${clk(end)}.`;
+    const o=Q.findIndex((q,j)=>j<i&&q.s!=null&&q.e!=null&&p.s<q.e&&q.s<p.e);
+    return o>=0?`Überschneidet sich mit Pause ${o+1}.`:'';
+  });
+}
+function markPauses(E){
+  E.forEach((m,i)=>{const p=$('pe'+i);if(!p)return;
+    if(p.textContent!==m)p.textContent=m;p.hidden=!m;
+    for(const x of ['s','e']){const f=$('p'+i+x);f.classList.toggle('bad',!!m);if(m)f.setAttribute('aria-invalid','true');else f.removeAttribute('aria-invalid');f.setAttribute('aria-describedby','pe'+i)}
+  });
+}
+// Ergebnis eines gespeicherten Tages. done = abgeschlossen und zählt zum JAZ
+function result(k,d){
+  const st=tm(d.start),en=tm(d.end),soll=dur(d.soll)??0;
+  if(st==null)return{done:false,why:'Start fehlt'};
+  if(en==null)return{done:false,why:k===today()?'läuft':'Ende fehlt'};
+  if(pauseErrs(k,d).some(Boolean))return{done:false,why:'Pause prüfen'};
+  const adj=m=>m<st?m+1440:m,end=adj(en),P=[];
+  for(const p of d.pauses||[]){const s=tm(p.s),e=tm(p.e);if(s==null&&e==null)continue;if(s==null||e==null)return{done:false,why:'Pause unvollständig'};if(adj(e)>adj(s))P.push({s:adj(s),e:adj(e)})}
+  const c=calc(st,end,merge(P),rulesOf(d),d.basis);
+  return{...c,done:end<=nowRel(k),why:'geplant',soll,diff:c.net-soll};
+}
+const base=()=>dur(S.saldo)??0;
+function balance(until){ // Stand nach allen abgeschlossenen Tagen vor "until"
+  let b=base();for(const k of allKeys()){if(k>=until)break;if(S.saldoDate&&k<S.saldoDate)continue;const r=result(k,stored(k));if(r.done)b+=r.diff}
+  return b;
+}
+const counts=k=>!S.saldoDate||k>=S.saldoDate;
+
+/* ---------- Tag ---------- */
+const blank=()=>({start:'',pauses:[{s:'',e:''}],end:'',soll:S.soll,basis:S.basis,rules:clone(S.rules)});
+function load(){
+  const d=stored(V);seen=JSON.stringify(d);
+  D=d?{...blank(),...clone(d)}:blank();delete D.t;if(!Array.isArray(D.pauses)||!D.pauses.length)D.pauses=[{s:'',e:''}];
+  $('start').value=D.start;$('end').value=D.end;$('dsoll').value=D.soll;
+  armed=false;$('delDay').textContent='Tag löschen';
+  drawPauses();fillCfg();compute();
+}
+function touch(){
+  const empty=!D.start&&!D.end&&!D.pauses.some(p=>p.s||p.e);
+  if(!empty)put('days/'+V,D);else if(stored(V))put('days/'+V,null);
+  seen=JSON.stringify(stored(V));compute();
+}
+function go(k){if(!ready||!/^\d{4}-\d\d-\d\d$/.test(k))return;V=k;M=k.slice(0,7);load()}
+function drawPauses(){
+  $('pauses').innerHTML=D.pauses.map((p,i)=>`<div class="prow">
+    <div class="t"><input type="time" id="p${i}s" aria-label="Pause ${i+1} Beginn" data-p="${i}" data-k="s" value="${esc(p.s)}"><button data-pn="${i}" data-k="s">Jetzt</button></div>
+    <div class="t"><input type="time" id="p${i}e" aria-label="Pause ${i+1} Ende" data-p="${i}" data-k="e" value="${esc(p.e)}"><button data-pn="${i}" data-k="e">Jetzt</button></div>
+    <button class="x" data-del="${i}" aria-label="Pause ${i+1} löschen">✕</button></div><p class="perr" id="pe${i}" role="alert" hidden></p>`).join('');
+}
+function drawRules(){
+  $('rules').innerHTML=S.rules.map((r,i)=>`<div class="rr"><span>über</span><input id="r${i}h" aria-label="Schwelle Regel ${i+1}" data-r="${i}" data-k="h" value="${esc(r.h)}"><span>h →</span><input id="r${i}p" aria-label="Pause Regel ${i+1} in Minuten" type="number" inputmode="numeric" data-r="${i}" data-k="p" value="${esc(r.p)}"><span>min</span><button class="x" data-rdel="${i}" aria-label="Regel ${i+1} löschen">✕</button></div>`).join('');
+}
+function fillCfg(){$('soll').value=S.soll;$('saldo').value=S.saldo;$('saldoDate').value=S.saldoDate;$('basis').value=S.basis;drawRules()}
+function saveCfg(){
+  put('config/settings',S);
+  if(V===today()){D.basis=S.basis;D.rules=clone(S.rules);if(stored(V))touch()}
+  compute();
+}
+
+function compute(){
+  const T=today(),isT=V===T;
+  $('dateLbl').textContent=fmt(V,{weekday:'short',day:'numeric',month:'long',year:V.slice(0,4)===T.slice(0,4)?undefined:'numeric'});
+  $('today').hidden=isT;
+  if(!ready||!D)return;
+  $('delDay').hidden=!stored(V);
+  drawDay(isT);drawMonth();
+  const b=balance(shift(T,1)),el=$('jazNow');
+  el.textContent=sg(b);el.className='num '+cls(b);
+  const td=stored(T),r=td&&result(T,td);
+  $('jazSub').textContent=S.saldo===''?'Trag unten deinen aktuellen Stand ein.':r&&r.done&&counts(T)?'Stand jetzt, heute eingerechnet':'Stand jetzt, ohne den heutigen Tag';
+}
+function drawDay(isT){
+  const st=tm(D.start),soll=dur(D.soll)??0,R=rulesOf(D),hint=$('hint'),before=balance(V),cnt=counts(V);
+  const res=result(V,D),fin=res.done;hint.className='';
+  $('bigLbl').textContent=fin?'Feierabend':'Arbeitsende bei Sollzeit';
+  $('lNet').textContent=fin?'Effektiv':'Effektiv bisher';
+  $('lJaz').textContent=isT?'JAZ heute':'JAZ dieser Tag';
+  const stat=(n,p,j)=>{$('sNet').textContent=n;$('sPause').textContent=p;$('sJaz').textContent=j==null?'–':sg(j);$('sJaz').className='num '+(j==null?'':cls(j))};
+  const E=pauseErrs(V,D),bad=E.some(Boolean);markPauses(E);
+  $('candSec').hidden=fin||bad||st==null;
+  if(st==null){$('bigEnd').textContent='–:–';stat('–','–',null);hint.textContent=isT?'Trag deine Startzeit ein.':'Für diesen Tag ist nichts erfasst.';return}
+  if(bad){$('bigEnd').textContent='–:–';stat('–','–',null);hint.className='neg';hint.textContent='Korrigiere die rot markierte Pause. Vorher lässt sich nichts berechnen, und der Tag zählt nicht zum JAZ.';return}
+  if(fin){
+    $('bigEnd').textContent=clk(tm(D.end));stat(hm(res.net),hm(res.pz+res.ded),res.diff);
+    hint.textContent=(res.ded?`Davon ${res.ded} min automatischer Pausenabzug. `:'')+(cnt?`JAZ nach diesem Tag: ${sg(before+res.diff)}.`:'Liegt vor dem Datum deines JAZ-Stands und zählt nicht dazu.');return;
+  }
+  const adj=m=>m==null?null:(m<st?m+1440:m);
+  const now=nowRel(V),live=now>=st&&now-st<=960;
+  let running=false;let P=[];
+  for(const p of D.pauses){const s=adj(tm(p.s));if(s==null)continue;let e=adj(tm(p.e));if(e==null){if(!live||now<=s)continue;e=now;running=true}if(e>s)P.push({s,e})}
+  P=merge(P);
+  const K=(a,b)=>calc(a,b,P,R,D.basis);
+  const lo=Math.max(st+1,...P.map(p=>p.e)),hi=st+16*60,C={};
+  for(let m=lo-1;m<=hi;m++)C[m]=K(st,m);
+  const cand=[],warn=[];
+  const first=(t,from)=>{for(let m=from;m<=hi;m++)if(C[m].net>=t)return m;return null};
+  const add=(t,label,kind,lim)=>{if(t!=null)cand.push({t,label,kind,lim})};
+  add(first(soll,lo),'Soll erreicht','main');
+  add(first(soll+30,lo),'Soll + 0:30','');
+  add(first(soll+60,lo),'Soll + 1:00','');
+  for(let m=lo;m<=hi;m++){
+    if(C[m].ded>C[m-1].ded){
+      const lost=C[m].ded-C[m-1].ded,bs=C[m-1].net;
+      const g=m-1,at=D.basis==='gross'?C[g].g:C[g].raw; // Vorschlag mit 5 min Reserve, Grenze nur als Beispiel
+      add(Math.max(lo,g-5),`Sicher unter ${hm(at)} h`,'',g);
+      let k=null;for(let j=m+1;j<=hi;j++)if(C[j].net>=bs){k=j;break}
+      if(k!=null){add(k,`${lost} min Abzug wieder aufgeholt`,'');warn.push(`Zwischen ${clk(m)} und ${clk(k-1)} bringt Weiterarbeiten nichts: Der Abzug frisst die Zeit, effektiv bleibst du bei ${hm(bs)} oder darunter.`)}
+    }
+  }
+  cand.sort((a,b)=>a.t-b.t);
+  const merged=[];for(const c of cand){const l=merged[merged.length-1];if(l&&l.t===c.t){l.label+=' · '+c.label;l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
+  const row=(t,label,kind,lim)=>{const c=C[t]||K(st,t),dj=c.net-soll;
+    return `<div class="c ${kind}"><div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div><div class="j num ${cls(dj)}">${sg(dj)}</div>
+    <div class="m num">Effektiv ${hm(c.net)} · Pause ${hm(c.pz)}${c.ded?` + ${c.ded} min Abzug`:''}${cnt?` · JAZ neu ${sg(before+dj)}`:''}</div>${lim!=null?`<div class="lim num">Grenze ${clk(lim)}: effektiv ${hm(C[lim].net)}. Ab ${clk(lim+1)} nur noch ${hm(C[lim+1].net)}.</div>`:''}</div>`};
+  $('cands').innerHTML=merged.map(c=>row(c.t,c.label,c.kind,c.lim)).join('');
+  $('warns').innerHTML=warn.map(w=>`<p class="warn">${esc(w)}</p>`).join('');
+  const pe=adj(tm(D.end));
+  $('plan').innerHTML=pe!=null&&pe>st?row(pe,'Dein geplantes Ende','plan main'):'';
+  const se=merged.find(c=>c.kind==='main');
+  $('bigEnd').textContent=se?clk(se.t):'–:–';
+  if(live){const c=K(st,now);stat(hm(c.net),hm(c.pz+c.ded),c.net-soll)}
+  else if(now<st)stat('0:00','0:00',-soll);
+  else stat('–','–',null);
+  hint.textContent=now>=st&&!live?`${res.why}: Trag es nach, damit der Tag zum JAZ zählt.`:running?'Pause läuft: Endzeiten gelten, wenn du jetzt zurückkommst.':D.pauses.some(p=>p.s)?'':'Noch keine Pause erfasst: Endzeiten rechnen mit automatischem Abzug.';
+}
+
+/* ---------- Monat und Verlauf ---------- */
+function drawMonth(){
+  const f=M+'-01',T=today(),n=new Date(+M.slice(0,4),+M.slice(5),0).getDate(),lead=(dt(f).getDay()+6)%7;
+  $('mLbl').textContent=fmt(f,{month:'long',year:'numeric'});
+  let net=0,soll=0,cells='';const rows=[];
+  let bal=balance(f);
+  for(let i=1;i<=n;i++){
+    const k=M+'-'+p2(i),d=stored(k),r=d&&result(k,d);let txt='',c='';
+    if(r&&r.done){net+=r.net;soll+=r.soll;if(counts(k))bal+=r.diff;txt=sg(r.diff);c=cls(r.diff)}else if(r){const f=r.why==='Pause prüfen';txt=f?'prüfen':'offen';c=f?'neg':''}
+    cells+=`<button data-day="${k}" class="${k===V?'sel':''} ${k===T?'now':''}" aria-label="${esc(fmt(k,{day:'numeric',month:'long'}))}${txt?', '+txt:''}">${i}<b class="${c}">${txt||'&nbsp;'}</b></button>`;
+    if(d)rows.push(`<button class="h" data-day="${k}"><span>${esc(fmt(k,{weekday:'short',day:'numeric'}))}</span><span>${esc(d.start||'?')} – ${esc(d.end||'?')}</span><span class="j ${c}">${r.done?sg(r.diff):esc(r.why)}</span>${r.done?`<small>Effektiv ${hm(r.net)} · Pause ${hm(r.pz)}${r.ded?` + ${r.ded} min Abzug`:''}${counts(k)?` · JAZ ${sg(bal)}`:' · vor JAZ-Stand'}</small>`:''}</button>`);
+  }
+  $('cal').innerHTML=['Mo','Di','Mi','Do','Fr','Sa','So'].map((w,i)=>`<span${i===0&&lead?'':''}>${w}</span>`).join('')+'<i></i>'.repeat(lead)+cells;
+  $('mNet').textContent=hm(net);$('mSoll').textContent=hm(soll);$('mDiff').textContent=sg(net-soll);$('mDiff').className='num '+cls(net-soll);
+  $('hist').innerHTML=rows.reverse().join('')||'<p class="empty">In diesem Monat ist noch nichts erfasst. Tippe im Kalender auf einen Tag, um ihn nachzutragen.</p>';
+}
+const month=n=>{const d=dt(M+'-01');d.setMonth(d.getMonth()+n);M=iso(d).slice(0,7);if(ready)drawMonth()};
+
+/* ---------- Eingaben ---------- */
+let armed=false;
+document.addEventListener('input',e=>{
+  if(!ready)return;const t=e.target,ds=t.dataset;
+  if(t.id==='start')D.start=t.value;
+  else if(t.id==='end')D.end=t.value;
+  else if(ds.p!=null)D.pauses[+ds.p][ds.k]=t.value;
+  else return;
+  touch();
+});
+document.addEventListener('change',e=>{
+  if(!ready)return;const t=e.target,ds=t.dataset;
+  if(t.id==='dsoll'){const v=dur(t.value);if(v==null||v<0)t.value=D.soll;else{t.value=D.soll=hm(v);touch()}}
+  else if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()){D.soll=S.soll;$('dsoll').value=D.soll}saveCfg()}
+  else if(t.id==='saldo'){
+    const v=t.value.trim()===''?0:dur(t.value);$('saldoErr').hidden=v!=null;
+    if(v==null){$('saldoErr').textContent='Das verstehe ich nicht. Schreib den Stand als Stunden:Minuten, z. B. 12:30 oder -3:15.';return}
+    S.saldo=t.value.trim()===''?'':sg(v).replace('−','-');t.value=S.saldo;if(S.saldo&&!S.saldoDate)$('saldoDate').value=S.saldoDate=today();saveCfg();
+  }
+  else if(t.id==='saldoDate'){S.saldoDate=t.value;saveCfg()}
+  else if(t.id==='basis'){S.basis=t.value;saveCfg()}
+  else if(ds.r!=null){S.rules[+ds.r][ds.k]=t.value;saveCfg()}
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!ready)return;const ds=b.dataset,n=clk(nowM());
+  if(b.id!=='delDay'&&armed){armed=false;$('delDay').textContent='Tag löschen'}
+  if(ds.day){go(ds.day);scrollTo({top:0})}
+  else if(b.id==='dPrev')go(shift(V,-1));
+  else if(b.id==='dNext')go(shift(V,1));
+  else if(b.id==='today')go(today());
+  else if(b.id==='mPrev')month(-1);
+  else if(b.id==='mNext')month(1);
+  else if(ds.now){D[ds.now]=n;$(ds.now).value=n;touch()}
+  else if(ds.pn!=null){D.pauses[+ds.pn][ds.k]=n;drawPauses();touch()}
+  else if(ds.del!=null){D.pauses.splice(+ds.del,1);if(!D.pauses.length)D.pauses.push({s:'',e:''});drawPauses();touch()}
+  else if(b.id==='addP'){D.pauses.push({s:'',e:''});drawPauses()}
+  else if(b.id==='clrEnd'){D.end='';$('end').value='';touch()}
+  else if(b.id==='delDay'){if(!armed){armed=true;b.textContent='Wirklich löschen?'}else{put('days/'+V,null);load()}}
+  else if(ds.rdel!=null){S.rules.splice(+ds.rdel,1);drawRules();saveCfg()}
+  else if(b.id==='addR'){S.rules.push({h:'',p:''});drawRules()}
+  else if(b.id==='resetR'){S.rules=clone(DEF);drawRules();saveCfg()}
+});
+let lastT=today();
+function tick(){
+  const T=today();
+  if(T!==lastT){ // neuer Tag: nur weiterblättern, wenn die Schicht nicht noch läuft
+    const was=lastT;lastT=T;const st=D&&tm(D.start);
+    if(V===was&&!typing()&&!(st!=null&&!D.end&&nowRel(V)-st<960)){go(T);return}
+  }
+  if(ready&&!typing())compute();
+}
+setInterval(tick,30000);
+
+/* ---------- Sicherung und Installation: Knöpfe ---------- */
+$('bkSave').addEventListener('click',backup);
+$('bkLoad').addEventListener('click',()=>$('bkFile').click());
+$('bkFile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)pick(f)});
+$('bkYes').addEventListener('click',restore);
+$('bkNo').addEventListener('click',()=>{incoming=null;$('bkAsk').hidden=true;$('bkMsg').hidden=true});
+$('netBtn').addEventListener('click',()=>location.reload());
+
+const installed=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+let ask=null;
+if(!installed){
+  $('inst').hidden=false;
+  $('instTxt').textContent=ios
+    ?'Tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“. Mach das, bevor du Zeiten einträgst: Die App auf dem Home-Bildschirm hat ihren eigenen Speicher.'
+    :'Öffne das Browser-Menü und wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“. Danach läuft sie ohne Browserleiste und ohne Internet.';
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('instBtn').hidden=false;$('instTxt').textContent='Danach öffnet sie sich mit eigenem Symbol, ohne Browserleiste und auch ohne Internet.'});
+$('instBtn').addEventListener('click',async()=>{if(!ask)return;ask.prompt();await ask.userChoice;ask=null;$('instBtn').hidden=true});
+addEventListener('appinstalled',()=>{$('inst').hidden=true});
+
+if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){
+  const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!broken)note('Eine neue Version ist da.',true)});
+}
+boot();
+}

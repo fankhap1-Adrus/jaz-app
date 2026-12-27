@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>JAZ App</title>
+<meta name="description" content="Arbeitszeit erfassen, Feierabend ablesen und das Jahresarbeitszeit-Konto mitführen. Alle Einträge bleiben auf deinem Gerät.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JAZ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+<header><b>Arbeitszeit</b><span id="sync" role="status"></span></header>
+<div class="warn" id="net" role="status" hidden><span id="netTxt"></span> <button id="netBtn" hidden>Neu laden</button></div>
+
+<div class="nav"><button id="dPrev" aria-label="Tag zurück">◀</button><strong id="dateLbl"></strong><button id="dNext" aria-label="Tag vor">▶</button></div>
+<button id="today" hidden>Zurück zu heute</button>
+
+<div class="hero">
+  <div class="lab" id="bigLbl">Arbeitsende bei Sollzeit</div>
+  <div id="bigEnd" class="num">–:–</div>
+  <div class="stats">
+    <div><span id="lNet">Effektiv bisher</span><strong id="sNet" class="num">–</strong></div>
+    <div>Pause gesamt<strong id="sPause" class="num">–</strong></div>
+    <div><span id="lJaz">JAZ heute</span><strong id="sJaz" class="num">–</strong></div>
+  </div>
+  <p id="hint"></p>
+</div>
+
+<fieldset id="fs">
+<section id="form">
+  <h2>Erfassung</h2>
+  <div class="row"><label for="start">Start</label><input type="time" id="start"><button data-now="start">Jetzt</button></div>
+  <div class="sub">Pausen: Beginn – Ende (Ende leer = Pause läuft)</div>
+  <div id="pauses"></div>
+  <button class="add" id="addP">+ Pause</button>
+  <div class="row"><label for="end">Ende</label><input type="time" id="end"><button data-now="end">Jetzt</button><button class="x" id="clrEnd" aria-label="Ende löschen">✕</button></div>
+  <div class="sub">Auch im Voraus als Plan. Der Tag zählt zum JAZ, sobald diese Zeit vorbei ist.</div>
+  <div class="row"><label for="dsoll">Soll</label><input id="dsoll" autocomplete="off"></div>
+  <div class="sub">Nur für diesen Tag, z. B. 0:00 bei Arbeit an einem freien Tag.</div>
+  <button class="x" id="delDay" hidden>Tag löschen</button>
+</section>
+
+<section id="candSec">
+  <h2>Mögliche Endzeiten</h2>
+  <div id="plan"></div>
+  <div class="list" id="cands"></div>
+  <div id="warns"></div>
+</section>
+
+<section>
+  <h2>JAZ-Konto</h2>
+  <div id="jazNow" class="num">–</div>
+  <div class="lab" id="jazSub"></div>
+  <div class="two">
+    <label for="saldo">Dein Stand (z. B. 12:30 oder -3:15)<input id="saldo" autocomplete="off" placeholder="0:00"></label>
+    <label for="saldoDate">Gilt vor Arbeitsbeginn am<input type="date" id="saldoDate"></label>
+  </div>
+  <p class="warn" id="saldoErr" hidden></p>
+  <p class="sub" style="margin-top:8px">Ab diesem Datum rechnet jeder abgeschlossene Tag automatisch dazu. Tage ohne Eintrag ändern nichts.</p>
+</section>
+
+<section>
+  <h2>Monatsübersicht</h2>
+  <div class="nav" style="margin-top:0"><button id="mPrev" aria-label="Monat zurück">◀</button><strong id="mLbl"></strong><button id="mNext" aria-label="Monat vor">▶</button></div>
+  <div class="stats">
+    <div>Gearbeitet<strong id="mNet" class="num"></strong></div>
+    <div>Soll<strong id="mSoll" class="num"></strong></div>
+    <div>Differenz<strong id="mDiff" class="num"></strong></div>
+  </div>
+  <div class="cal num" id="cal"></div>
+</section>
+
+<section>
+  <h2>Verlauf</h2>
+  <div id="hist" class="num"></div>
+</section>
+
+<details id="set">
+  <summary>Einstellungen &amp; Regeln</summary>
+  <div class="f"><label for="soll">Sollzeit pro Tag<small>h:mm, gilt für heute und neue Tage</small></label><input id="soll" autocomplete="off"></div>
+  <div class="f"><label for="basis">Schwelle gemessen an<small>was die Regel prüft</small></label>
+    <select id="basis"><option value="net">Arbeitszeit (ohne Pausen)</option><option value="gross">Anwesenheit (mit Pausen)</option></select></div>
+  <div class="sub" style="margin-top:14px">Automatischer Abzug: Ist die erfasste Pause kürzer als verlangt, wird die Differenz abgezogen. Vergangene Tage behalten ihre damaligen Regeln.</div>
+  <div id="rules"></div>
+  <div class="btns"><button id="addR">+ Regel</button><button class="x" id="resetR">Arbeitsgesetz-Standard</button></div>
+</details>
+</fieldset>
+
+<section>
+  <h2>Sicherung</h2>
+  <p class="sub">Deine Einträge liegen nur auf diesem Gerät. Sichere sie ab und zu, zum Beispiel einmal im Monat. Mit der Datei kannst du sie auch auf ein anderes Gerät übernehmen.</p>
+  <div class="btns"><button id="bkSave">Sicherung erstellen</button><button class="x" id="bkLoad">Sicherung einlesen</button></div>
+  <input type="file" id="bkFile" accept=".json,application/json" aria-label="Sicherungsdatei" hidden>
+  <p class="warn" id="bkMsg" role="status" hidden></p>
+  <div class="btns" id="bkAsk" style="margin-top:8px" hidden><button id="bkYes">Einlesen</button><button class="x" id="bkNo">Abbrechen</button></div>
+  <p class="sub" id="bkInfo" style="margin-top:8px"></p>
+</section>
+
+<section id="inst" hidden>
+  <h2>Auf dem Handy installieren</h2>
+  <p class="sub" id="instTxt"></p>
+  <button id="instBtn" hidden>App installieren</button>
+</section>
+<p class="foot">Voreinstellung: Pausen nach Arbeitsgesetz Art. 15 (über 5½ h → 15 min, über 7 h → 30 min, über 9 h → 60 min), Soll 8:24. Passe Soll und Regeln an dein Reglement an.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
