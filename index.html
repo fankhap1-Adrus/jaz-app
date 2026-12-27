@@ -95,13 +95,13 @@
   <h2>JAZ-Konto</h2>
   <div id="jazNow" class="num">–</div>
   <div class="lab" id="jazSub"></div>
+  <p id="jazInfo" style="margin:14px 0 0"><strong>Wichtig:</strong> Die Zeit, die du einträgst, muss aktuell sein. Eine Korrektur ist der neue Stand, nach dem sich alle neuen Tage richten. Frühere Tage zählen dann nicht mehr mit.</p>
   <button id="saldoFix" style="margin-top:14px" hidden>Stand korrigieren</button>
   <div id="saldoBox" hidden>
     <label class="lab" for="saldo" style="display:block;margin-top:14px">Dein aktueller JAZ-Stand (z. B. 12:30 oder -3:15)</label>
-    <input id="saldo" autocomplete="off" placeholder="0:00" aria-describedby="saldoErr" style="margin:4px 0 8px">
+    <input id="saldo" autocomplete="off" placeholder="0:00" aria-describedby="jazInfo saldoErr" style="margin:4px 0 8px">
     <div class="btns"><button id="saldoOk">Übernehmen</button><button class="x" id="saldoNo">Abbrechen</button></div>
     <p class="warn" id="saldoErr" role="alert" hidden></p>
-    <p class="sub" style="margin-top:8px">Gilt ab jetzt. Jeder weitere abgeschlossene Tag wird automatisch dazugerechnet, frühere Tage zählen nicht mehr mit.</p>
   </div>
   <div class="btns" id="saldoDone" style="margin-top:10px;align-items:center" hidden><span id="saldoMsg" role="status"></span><button class="x" id="saldoUndo">Rückgängig</button></div>
 </section>
