@@ -1,6 +1,6 @@
 'use strict';
 {
-const VER=8; // gleich wie in sw.js
+const VER=9; // gleich wie in sw.js
 const $=id=>document.getElementById(id);
 const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -235,7 +235,7 @@ function drawDay(isT){
   const st=tm(D.start),soll=dur(D.soll)??0,R=rulesOf(D),hint=$('hint'),before=balance(V),cnt=counts(V);
   const res=result(V,D),fin=res.done;hint.className='';
   $('bigLbl').textContent=fin?'Feierabend':'Arbeitsende bei Sollzeit';
-  $('lNet').textContent=fin?'Effektiv':'Effektiv bisher';
+  $('lNet').textContent='Effektiv';
   $('lJaz').textContent=isT?'JAZ heute':'JAZ dieser Tag';
   const stat=(n,p,j)=>{$('sNet').textContent=n;$('sPause').textContent=p;$('sJaz').textContent=j==null?'–':sg(j);$('sJaz').className='num '+(j==null?'':cls(j))};
   const E=pauseErrs(V,D),bad=E.some(Boolean);markPauses(E);
@@ -289,11 +289,14 @@ function drawDay(isT){
   const pe=adj(tm(D.end));
   $('plan').innerHTML=pe!=null&&pe>st?row(pe,'Dein geplantes Ende','plan main'):'';
   const se=merged.find(c=>c.kind==='main');
-  $('bigEnd').textContent=se?clk(se.t):'–:–';
-  if(live){const c=K(st,now);stat(hm(c.net),hm(c.pz+c.ded),c.net-soll)}
-  else if(now<st)stat('0:00','0:00',-soll);
-  else stat('–','–',null);
-  hint.textContent=now>=st&&!live?`${res.why}: Trag es nach, damit der Tag zum JAZ zählt.`:running?'Pause läuft: Endzeiten gelten, wenn du jetzt zurückkommst.':D.noPause||D.pauses.some(p=>p.s)?'':'Noch keine Pause erfasst: Endzeiten rechnen mit automatischem Abzug.';
+  // Die Werte darunter gehören immer zur grossen Zeit: geplantes Ende, sonst Ende bei Sollzeit. Nur während der Arbeit zeigen sie den Stand bis jetzt
+  const plan=pe!=null&&pe>st&&(live||now<st),big=plan?pe:se?se.t:null,at=!plan&&live?now:live||now<st?big:null;
+  $('bigEnd').textContent=big==null?'–:–':clk(big);
+  if(plan)$('bigLbl').textContent='Geplantes Ende';
+  if(!plan&&live){$('lNet').textContent='Effektiv bisher';$('lJaz').textContent='JAZ bis jetzt'}
+  const c=at==null?null:K(st,at);
+  if(c)stat(hm(c.net),hm(c.pz+c.ded),c.net-soll);else stat('–','–',null);
+  hint.textContent=plan&&!running?(c.ded?`Davon ${c.ded} min automatischer Pausenabzug. `:'')+'Zählt zum JAZ, sobald das Ende vorbei ist.':now>=st&&!live?`${res.why}: Trag es nach, damit der Tag zum JAZ zählt.`:running?'Pause läuft: Endzeiten gelten, wenn du jetzt zurückkommst.':D.noPause||D.pauses.some(p=>p.s)?'':'Noch keine Pause erfasst: Endzeiten rechnen mit automatischem Abzug.';
 }
 
 /* ---------- Monat und Verlauf ---------- */
