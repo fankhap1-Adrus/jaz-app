@@ -249,14 +249,14 @@ function drawDay(isT){
       const g=m-1,at=D.basis==='gross'?C[g].g:C[g].raw; // Vorschlag mit 5 min Reserve, Grenze nur als Beispiel
       add(Math.max(lo,g-5),`Sicher unter ${hm(at)} h`,'',g);
       let k=null;for(let j=m+1;j<=hi;j++)if(C[j].net>=bs){k=j;break}
-      if(k!=null){add(k,`${lost} min Abzug wieder aufgeholt`,'');warn.push(`Zwischen ${clk(m)} und ${clk(k-1)} bringt Weiterarbeiten nichts: Der Abzug frisst die Zeit, effektiv bleibst du bei ${hm(bs)} oder darunter.`)}
+      if(k!=null)warn.push(`Zwischen ${clk(m)} und ${clk(k-1)} zu gehen lohnt sich nicht: Der Abzug ist ${lost} min höher, du bekommst weniger gutgeschrieben als um ${clk(m-1)}.`)
     }
   }
   cand.sort((a,b)=>a.t-b.t);
   const merged=[];for(const c of cand){const l=merged[merged.length-1];if(l&&l.t===c.t){l.label+=' · '+c.label;l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
   const row=(t,label,kind,lim)=>{const c=C[t]||K(st,t),dj=c.net-soll;
     return `<div class="c ${kind}"><div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div><div class="j num ${cls(dj)}">${sg(dj)}</div>
-    <div class="m num">Effektiv ${hm(c.net)} · Pause ${hm(c.pz)}${c.ded?` + ${c.ded} min Abzug`:''}${cnt?` · JAZ neu ${sg(before+dj)}`:''}</div>${lim!=null?`<div class="lim num">Grenze ${clk(lim)}: effektiv ${hm(C[lim].net)}. Ab ${clk(lim+1)} nur noch ${hm(C[lim+1].net)}.</div>`:''}</div>`};
+    <div class="m num">Effektiv ${hm(c.net)} · Pause ${hm(c.pz)}${c.ded?` + ${c.ded} min Abzug`:''}${cnt?` · JAZ neu ${sg(before+dj)}`:''}</div>${lim!=null?`<div class="lim num">Grenze ${clk(lim)}: ${hm(D.basis==='gross'?C[lim].g:C[lim].raw)} h ${D.basis==='gross'?'anwesend':'Arbeit'}, ${C[lim].ded?C[lim].ded+' min':'kein'} Abzug = effektiv ${hm(C[lim].net)}. Ab ${clk(lim+1)}: ${C[lim+1].ded} min Abzug = effektiv ${hm(C[lim+1].net)}.</div>`:''}</div>`};
   $('cands').innerHTML=merged.map(c=>row(c.t,c.label,c.kind,c.lim)).join('');
   $('warns').innerHTML=warn.map(w=>`<p class="warn">${esc(w)}</p>`).join('');
   const pe=adj(tm(D.end));
