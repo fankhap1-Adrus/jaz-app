@@ -1,6 +1,6 @@
 'use strict';
 {
-const VER=4; // gleich wie in sw.js
+const VER=5; // gleich wie in sw.js
 const $=id=>document.getElementById(id);
 const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
 const clone=o=>JSON.parse(JSON.stringify(o));
