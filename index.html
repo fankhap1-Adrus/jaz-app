@@ -113,7 +113,8 @@
     <select id="basis"><option value="net">Arbeitszeit (ohne Pausen)</option><option value="gross">Anwesenheit (mit Pausen)</option></select></div>
   <div class="sub" style="margin-top:14px">Automatischer Abzug: Ist die erfasste Pause kürzer als verlangt, wird die Differenz abgezogen. Vergangene Tage behalten ihre damaligen Regeln.</div>
   <div id="rules"></div>
-  <div class="btns"><button id="addR">+ Regel</button><button class="x" id="resetR">Arbeitsgesetz-Standard</button></div>
+  <div class="btns"><button id="addR">+ Regel</button><button id="resetR" hidden>Default wiederherstellen</button></div>
+  <p class="sub" id="defInfo" role="status" style="margin-top:8px"></p>
 </section>
 
 <section>

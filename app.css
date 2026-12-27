@@ -45,6 +45,7 @@ header span{color:var(--grey);font-size:14px;text-align:end}
 .prow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-bottom:8px}
 .prow .t{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
 .prow .t button{padding:0 8px;font-size:14px}
+.sub.neg{color:var(--neg);font-weight:600}
 input.bad{border-color:var(--red);color:var(--neg);background:light-dark(#fdeaed,#35121a)}
 .perr{color:var(--neg);font-size:14px;font-weight:600;margin:-2px 0 12px}
 .sub{font-size:13px;color:var(--grey);margin:-2px 0 6px}

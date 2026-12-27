@@ -191,10 +191,18 @@ function drawPauses(){
 function drawRules(){
   $('rules').innerHTML=S.rules.map((r,i)=>`<div class="rr"><span>über</span><input id="r${i}h" aria-label="Schwelle Regel ${i+1}" data-r="${i}" data-k="h" value="${esc(r.h)}"><span>h →</span><input id="r${i}p" aria-label="Pause Regel ${i+1} in Minuten" type="number" inputmode="numeric" data-r="${i}" data-k="p" value="${esc(r.p)}"><span>min</span><button class="x" data-rdel="${i}" aria-label="Regel ${i+1} löschen">✕</button></div>`).join('');
 }
-function fillCfg(){$('mode').value=S.mode;$('soll').value=S.soll;$('basis').value=S.basis;drawRules()}
+function fillCfg(){$('mode').value=S.mode;$('soll').value=S.soll;$('basis').value=S.basis;drawRules();drawDef()}
+// Default = Pausenregeln und Schwelle nach Arbeitsgesetz; der Knopf erscheint nur, wenn etwas davon abweicht
+function drawDef(){
+  const n=r=>JSON.stringify(rulesOf({rules:r})),ok=S.basis==='net'&&S.rules.length===DEF.length&&n(S.rules)===n(DEF);
+  $('resetR').hidden=ok;$('defInfo').className=ok?'sub':'sub neg';
+  $('defInfo').textContent=ok?'Default aktiv: über 5½ h 15 min, über 7 h 30 min, über 9 h 60 min.':'Geändert, weicht vom Default ab.';
+}
 function saveCfg(){
   put('config/settings',S);
   if(V===today()){D.basis=S.basis;D.rules=clone(S.rules);if(stored(V))touch()}
+  else{const d=stored(today());if(d)put('days/'+today(),{...d,basis:S.basis,rules:S.rules})}
+  drawDef();
   compute();
 }
 
@@ -333,7 +341,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   if(!ready)return;const t=e.target,ds=t.dataset;
   if(t.id==='dsoll'){const v=dur(t.value);if(v==null||v<0)t.value=D.soll;else{t.value=D.soll=hm(v);touch()}}
-  else if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()&&!D.extra){D.soll=S.soll;$('dsoll').value=D.soll}saveCfg()}
+  else if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()&&!D.extra){D.soll=S.soll;$('dsoll').value=D.soll}else if(V!==today()){const d=stored(today());if(d&&!d.extra)put('days/'+today(),{...d,soll:S.soll})}saveCfg()}
   else if(t.id==='mode'){S.mode=t.value==='schicht'?'schicht':'tag';saveCfg()}
   else if(t.id==='extra'){D.extra=t.checked;if(!D.extra)delete D.extra;D.soll=D.extra?'0:00':S.soll;$('dsoll').value=D.soll;touch()}
   else if(t.id==='basis'){S.basis=t.value;saveCfg()}
@@ -356,8 +364,8 @@ document.addEventListener('click',e=>{
   else if(b.id==='clrEnd'){D.end='';$('end').value='';touch()}
   else if(b.id==='delDay'){if(!armed){armed=true;b.textContent='Wirklich löschen?'}else{put('days/'+V,null);load()}}
   else if(ds.rdel!=null){S.rules.splice(+ds.rdel,1);drawRules();saveCfg()}
-  else if(b.id==='addR'){S.rules.push({h:'',p:''});drawRules()}
-  else if(b.id==='resetR'){S.rules=clone(DEF);drawRules();saveCfg()}
+  else if(b.id==='addR'){S.rules.push({h:'',p:''});drawRules();drawDef()}
+  else if(b.id==='resetR'){S.rules=clone(DEF);S.basis='net';$('basis').value='net';drawRules();saveCfg()}
 });
 let lastT=today();
 function tick(){
