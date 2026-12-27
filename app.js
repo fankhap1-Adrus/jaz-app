@@ -1,6 +1,6 @@
 'use strict';
 {
-const VER=6; // gleich wie in sw.js
+const VER=7; // gleich wie in sw.js
 const $=id=>document.getElementById(id);
 const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -332,12 +332,18 @@ function openDay(k){
   setBack($('monat').getBoundingClientRect().top);go(k);scrollTo({top:0});
 }
 try{history.scrollRestoration='manual'}catch(e){}
-// Einstellungen als eigene Seite
-let setAt=null;
-function showSet(on){$('vSet').hidden=!on;$('vMain').hidden=on;$('setBtn').setAttribute('aria-expanded',on)}
-$('setBtn').addEventListener('click',()=>{if(setAt!=null){history.back();return}setAt=scrollY;history.pushState({set:1},'');showSet(true);scrollTo(0,0)});
+// Einstellungen und JAZ-Konto als eigene Seiten
+const PAGES={vSet:'setBtn',vJaz:'jazBtn'};
+let setAt=null; // Rollhöhe der Hauptseite, solange eine eigene Seite offen ist
+function showPage(id){$('vMain').hidden=!!id;for(const v in PAGES){$(v).hidden=v!==id;$(PAGES[v]).setAttribute('aria-expanded',v===id)}}
+for(const v in PAGES)$(PAGES[v]).addEventListener('click',()=>{
+  if(!$(v).hidden){history.back();return}
+  if(setAt==null){setAt=scrollY;history.pushState({set:1},'')} // von Seite zu Seite: ein Zurück führt trotzdem zur Hauptseite
+  showPage(v);scrollTo(0,0);
+});
+$('jazBack').addEventListener('click',()=>history.back());
 $('setBack').addEventListener('click',()=>history.back());
-addEventListener('popstate',()=>{if(setAt!=null){const y=setAt;setAt=null;showSet(false);scrollTo(0,y);return}if(backAt==null)return;const y=backAt;setBack(null);scrollBy(0,$('monat').getBoundingClientRect().top-y)});
+addEventListener('popstate',()=>{if(setAt!=null){const y=setAt;setAt=null;showPage(null);scrollTo(0,y);return}if(backAt==null)return;const y=backAt;setBack(null);scrollBy(0,$('monat').getBoundingClientRect().top-y)});
 
 /* ---------- Eingaben ---------- */
 let armed=false;
