@@ -27,6 +27,8 @@ let ready=false,broken=false,DB={cfg:null,days:{}};
 let S=S0(),V=today(),M=V.slice(0,7),D=null,seen='';
 // Tagarbeit: Sa/So sind gesperrt, bis der Einsatz für diesen Tag aktiviert ist oder schon Zeiten erfasst sind
 const hasTimes=d=>!!(d&&(d.start||d.end||(d.pauses||[]).some(p=>p.s||p.e)));
+// "Keine Pause gestempelt": erfasste Pausen ruhen, abgezogen wird nur die Pflichtpause
+const pausesOf=d=>d.noPause?[]:d.pauses||[];
 const isWE=k=>[0,6].includes(dt(k).getDay());
 const locked=(k,d)=>S.mode==='tag'&&isWE(k)&&!(d&&(d.extra||hasTimes(d)));
 const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k)&&iso(dt(k))===k;
@@ -46,7 +48,8 @@ function clean(o){
     if(!isDay(k)||!d||typeof d!=='object')continue;
     const x={start:okT(d.start),end:okT(d.end),pauses:(Array.isArray(d.pauses)?d.pauses:[]).slice(0,30).map(p=>({s:okT(p&&p.s),e:okT(p&&p.e)})),soll:okDur(d.soll,'8:24'),basis:okBasis(d.basis),rules:okRules(d.rules)};
     if(d.extra===true)x.extra=true;
-    if(x.extra||hasTimes(x))r.days[k]=x;
+    if(d.noPause===true)x.noPause=true;
+    if(x.extra||x.noPause||hasTimes(x))r.days[k]=x;
   }
   return r;
 }
@@ -127,7 +130,7 @@ function calc(st,end,P,R,basis){
 const merge=P=>{const o=[];for(const p of [...P].sort((a,b)=>a.s-b.s)){const l=o[o.length-1];if(l&&p.s<=l.e)l.e=Math.max(l.e,p.e);else o.push({...p})}return o};
 // Unplausible Pausen: je Pause eine Fehlermeldung oder ''
 function pauseErrs(k,d){
-  const st=tm(d.start),en=tm(d.end),L=d.pauses||[];if(st==null)return L.map(()=>'');
+  const st=tm(d.start),en=tm(d.end),L=pausesOf(d);if(st==null)return L.map(()=>'');
   const adj=m=>m==null?null:m<st?m+1440:m,end=adj(en),Q=L.map(p=>({s:adj(tm(p.s)),e:adj(tm(p.e))}));
   return Q.map((p,i)=>{
     if(p.s==null)return p.e==null?'':'Der Beginn fehlt.';
@@ -156,7 +159,7 @@ function result(k,d){
   if(en==null)return{done:false,why:k===today()?'läuft':'Ende fehlt'};
   if(pauseErrs(k,d).some(Boolean))return{done:false,why:'Pause prüfen'};
   const adj=m=>m<st?m+1440:m,end=adj(en),P=[];
-  for(const p of d.pauses||[]){const s=tm(p.s),e=tm(p.e);if(s==null&&e==null)continue;if(s==null||e==null)return{done:false,why:'Pause unvollständig'};if(adj(e)>adj(s))P.push({s:adj(s),e:adj(e)})}
+  for(const p of pausesOf(d)){const s=tm(p.s),e=tm(p.e);if(s==null&&e==null)continue;if(s==null||e==null)return{done:false,why:'Pause unvollständig'};if(adj(e)>adj(s))P.push({s:adj(s),e:adj(e)})}
   const c=calc(st,end,merge(P),rulesOf(d),d.basis);
   return{...c,done:end<=nowRel(k),why:'geplant',soll,diff:c.net-soll};
 }
@@ -177,7 +180,7 @@ function load(){
   drawPauses();fillCfg();compute();
 }
 function touch(){
-  const empty=!D.extra&&!hasTimes(D);
+  const empty=!D.extra&&!D.noPause&&!hasTimes(D);
   if(!empty)put('days/'+V,D);else if(stored(V))put('days/'+V,null);
   seen=JSON.stringify(stored(V));compute();
 }
@@ -227,6 +230,7 @@ function drawDay(isT){
   const stat=(n,p,j)=>{$('sNet').textContent=n;$('sPause').textContent=p;$('sJaz').textContent=j==null?'–':sg(j);$('sJaz').className='num '+(j==null?'':cls(j))};
   const E=pauseErrs(V,D),bad=E.some(Boolean);markPauses(E);
   $('candSec').hidden=fin||bad||st==null;
+  const np=!!D.noPause;for(const i of ['pHelp','pauses','addP'])$(i).hidden=np;$('noPInfo').hidden=!np;$('noP').setAttribute('aria-pressed',np);
   const lock=locked(V,D),we=S.mode==='tag'&&isWE(V),x=$('extra');
   $('weBox').hidden=!we;$('formBody').hidden=lock;x.checked=!lock;x.disabled=hasTimes(D);
   $('weLbl').textContent='Aussergewöhnlicher Einsatz am '+fmt(V,{weekday:'long'});
@@ -240,7 +244,7 @@ function drawDay(isT){
   const adj=m=>m==null?null:(m<st?m+1440:m);
   const now=nowRel(V),live=now>=st&&now-st<=960;
   let running=false;let P=[];
-  for(const p of D.pauses){const s=adj(tm(p.s));if(s==null)continue;let e=adj(tm(p.e));if(e==null){if(!live||now<=s)continue;e=now;running=true}if(e>s)P.push({s,e})}
+  for(const p of pausesOf(D)){const s=adj(tm(p.s));if(s==null)continue;let e=adj(tm(p.e));if(e==null){if(!live||now<=s)continue;e=now;running=true}if(e>s)P.push({s,e})}
   P=merge(P);
   const K=(a,b)=>calc(a,b,P,R,D.basis);
   const lo=Math.max(st+1,...P.map(p=>p.e)),hi=st+16*60,C={};
@@ -274,7 +278,7 @@ function drawDay(isT){
   if(live){const c=K(st,now);stat(hm(c.net),hm(c.pz+c.ded),c.net-soll)}
   else if(now<st)stat('0:00','0:00',-soll);
   else stat('–','–',null);
-  hint.textContent=now>=st&&!live?`${res.why}: Trag es nach, damit der Tag zum JAZ zählt.`:running?'Pause läuft: Endzeiten gelten, wenn du jetzt zurückkommst.':D.pauses.some(p=>p.s)?'':'Noch keine Pause erfasst: Endzeiten rechnen mit automatischem Abzug.';
+  hint.textContent=now>=st&&!live?`${res.why}: Trag es nach, damit der Tag zum JAZ zählt.`:running?'Pause läuft: Endzeiten gelten, wenn du jetzt zurückkommst.':D.noPause||D.pauses.some(p=>p.s)?'':'Noch keine Pause erfasst: Endzeiten rechnen mit automatischem Abzug.';
 }
 
 /* ---------- Monat und Verlauf ---------- */
@@ -287,7 +291,7 @@ function drawMonth(){
     const k=M+'-'+p2(i),d=stored(k),r=d&&result(k,d);let txt='',c='';
     if(r&&r.done){net+=r.net;soll+=r.soll;if(counts(k))bal+=r.diff;txt=sg(r.diff);c=cls(r.diff)}else if(r){const f=r.why==='Pause prüfen';txt=f?'prüfen':'offen';c=f?'neg':''}
     cells+=`<button data-day="${k}" class="${k===V?'sel':''} ${k===T?'now':''} ${locked(k,d)?'off':''}" aria-label="${esc(fmt(k,{day:'numeric',month:'long'}))}${txt?', '+txt:''}">${i}<b class="${c}">${txt||'&nbsp;'}</b></button>`;
-    if(d)rows.push(`<button class="h" data-day="${k}"><span>${esc(fmt(k,{weekday:'short',day:'numeric'}))}</span><span>${esc(d.start||'?')} – ${esc(d.end||'?')}</span><span class="j ${c}">${r.done?sg(r.diff):esc(r.why)}</span>${r.done?`<small>Effektiv ${hm(r.net)} · Pause ${hm(r.pz)}${r.ded?` + ${r.ded} min Abzug`:''}${counts(k)?` · JAZ ${sg(bal)}`:' · vor JAZ-Stand'}</small>`:''}</button>`);
+    if(d)rows.push(`<button class="h" data-day="${k}"><span>${esc(fmt(k,{weekday:'short',day:'numeric'}))}</span><span>${esc(d.start||'?')} – ${esc(d.end||'?')}</span><span class="j ${c}">${r.done?sg(r.diff):esc(r.why)}</span>${r.done?`<small>Effektiv ${hm(r.net)} · ${d.noPause?`Keine Pause gestempelt, ${r.ded} min Pflichtabzug`:`Pause ${hm(r.pz)}${r.ded?` + ${r.ded} min Abzug`:''}`}${counts(k)?` · JAZ ${sg(bal)}`:' · vor JAZ-Stand'}</small>`:''}</button>`);
   }
   $('cal').innerHTML=['Mo','Di','Mi','Do','Fr','Sa','So'].map((w,i)=>`<span${i===0&&lead?'':''}>${w}</span>`).join('')+'<i></i>'.repeat(lead)+cells;
   $('mNet').textContent=hm(net);$('mSoll').textContent=hm(soll);$('mDiff').textContent=sg(net-soll);$('mDiff').className='num '+cls(net-soll);
@@ -360,6 +364,7 @@ document.addEventListener('click',e=>{
   else if(ds.now){D[ds.now]=n;$(ds.now).value=n;touch()}
   else if(ds.pn!=null){D.pauses[+ds.pn][ds.k]=n;drawPauses();touch()}
   else if(ds.del!=null){D.pauses.splice(+ds.del,1);if(!D.pauses.length)D.pauses.push({s:'',e:''});drawPauses();touch()}
+  else if(b.id==='noP'){if(D.noPause)delete D.noPause;else D.noPause=true;touch()}
   else if(b.id==='addP'){D.pauses.push({s:'',e:''});drawPauses()}
   else if(b.id==='clrEnd'){D.end='';$('end').value='';touch()}
   else if(b.id==='delDay'){if(!armed){armed=true;b.textContent='Wirklich löschen?'}else{put('days/'+V,null);load()}}
