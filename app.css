@@ -44,6 +44,9 @@ input.bad{border-color:var(--red);color:var(--neg);background:light-dark(#fdeaed
 .add{width:100%;border-style:dashed;border-color:var(--grey);color:var(--grey);margin-bottom:14px}
 @media(max-width:460px){.prow{grid-template-columns:minmax(0,1fr) auto}.prow .t{grid-column:1}.prow .x{grid-column:2;grid-row:1/3}}
 
+.chk{display:flex;gap:12px;align-items:center;min-height:44px;font-weight:700;cursor:pointer}
+.chk input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--red)}
+.cal button.off{background:transparent;color:var(--grey)}
 .list{border-top:1px solid var(--line)}
 .c{display:grid;grid-template-columns:5.2em minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .c .tt{font-size:26px;font-weight:800;font-stretch:112%}

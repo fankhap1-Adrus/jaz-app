@@ -22,9 +22,13 @@ const fmt=(k,o)=>dt(k).toLocaleDateString('de-CH',o);
 
 /* ---------- Speicher: nur auf diesem Gerät ---------- */
 const KEY='jaz-v1';
-const S0=()=>({soll:'8:24',saldo:'',saldoDate:'',basis:'net',rules:clone(DEF)});
+const S0=()=>({mode:'tag',soll:'8:24',saldo:'',saldoDate:'',basis:'net',rules:clone(DEF)});
 let ready=false,broken=false,DB={cfg:null,days:{}};
 let S=S0(),V=today(),M=V.slice(0,7),D=null,seen='';
+// Tagarbeit: Sa/So sind gesperrt, bis der Einsatz für diesen Tag aktiviert ist oder schon Zeiten erfasst sind
+const hasTimes=d=>!!(d&&(d.start||d.end||(d.pauses||[]).some(p=>p.s||p.e)));
+const isWE=k=>[0,6].includes(dt(k).getDay());
+const locked=(k,d)=>S.mode==='tag'&&isWE(k)&&!(d&&(d.extra||hasTimes(d)));
 const isDay=k=>/^\d{4}-\d\d-\d\d$/.test(k)&&iso(dt(k))===k;
 const stored=k=>Object.hasOwn(DB.days,k)?DB.days[k]:null;
 const allKeys=()=>Object.keys(DB.days).sort();
@@ -37,11 +41,12 @@ const okDur=(s,d)=>typeof s==='string'&&dur(s)!=null?s.trim():d;
 const okBasis=b=>b==='gross'?'gross':'net';
 function clean(o){
   const r={cfg:null,days:{}};if(!o||typeof o!=='object')return r;
-  const c=o.cfg;if(c&&typeof c==='object')r.cfg={soll:okDur(c.soll,'8:24'),saldo:okDur(c.saldo,''),saldoDate:isDay(String(c.saldoDate))?c.saldoDate:'',basis:okBasis(c.basis),rules:okRules(c.rules)};
+  const c=o.cfg;if(c&&typeof c==='object')r.cfg={mode:c.mode==='schicht'?'schicht':'tag',soll:okDur(c.soll,'8:24'),saldo:okDur(c.saldo,''),saldoDate:isDay(String(c.saldoDate))?c.saldoDate:'',basis:okBasis(c.basis),rules:okRules(c.rules)};
   for(const[k,d]of Object.entries(o.days&&typeof o.days==='object'?o.days:{})){
     if(!isDay(k)||!d||typeof d!=='object')continue;
     const x={start:okT(d.start),end:okT(d.end),pauses:(Array.isArray(d.pauses)?d.pauses:[]).slice(0,30).map(p=>({s:okT(p&&p.s),e:okT(p&&p.e)})),soll:okDur(d.soll,'8:24'),basis:okBasis(d.basis),rules:okRules(d.rules)};
-    if(x.start||x.end||x.pauses.some(p=>p.s||p.e))r.days[k]=x;
+    if(d.extra===true)x.extra=true;
+    if(x.extra||hasTimes(x))r.days[k]=x;
   }
   return r;
 }
@@ -172,7 +177,7 @@ function load(){
   drawPauses();fillCfg();compute();
 }
 function touch(){
-  const empty=!D.start&&!D.end&&!D.pauses.some(p=>p.s||p.e);
+  const empty=!D.extra&&!hasTimes(D);
   if(!empty)put('days/'+V,D);else if(stored(V))put('days/'+V,null);
   seen=JSON.stringify(stored(V));compute();
 }
@@ -186,7 +191,7 @@ function drawPauses(){
 function drawRules(){
   $('rules').innerHTML=S.rules.map((r,i)=>`<div class="rr"><span>über</span><input id="r${i}h" aria-label="Schwelle Regel ${i+1}" data-r="${i}" data-k="h" value="${esc(r.h)}"><span>h →</span><input id="r${i}p" aria-label="Pause Regel ${i+1} in Minuten" type="number" inputmode="numeric" data-r="${i}" data-k="p" value="${esc(r.p)}"><span>min</span><button class="x" data-rdel="${i}" aria-label="Regel ${i+1} löschen">✕</button></div>`).join('');
 }
-function fillCfg(){$('soll').value=S.soll;$('saldo').value=S.saldo;$('saldoDate').value=S.saldoDate;$('basis').value=S.basis;drawRules()}
+function fillCfg(){$('mode').value=S.mode;$('soll').value=S.soll;$('saldo').value=S.saldo;$('saldoDate').value=S.saldoDate;$('basis').value=S.basis;drawRules()}
 function saveCfg(){
   put('config/settings',S);
   if(V===today()){D.basis=S.basis;D.rules=clone(S.rules);if(stored(V))touch()}
@@ -214,7 +219,11 @@ function drawDay(isT){
   const stat=(n,p,j)=>{$('sNet').textContent=n;$('sPause').textContent=p;$('sJaz').textContent=j==null?'–':sg(j);$('sJaz').className='num '+(j==null?'':cls(j))};
   const E=pauseErrs(V,D),bad=E.some(Boolean);markPauses(E);
   $('candSec').hidden=fin||bad||st==null;
-  if(st==null){$('bigEnd').textContent='–:–';stat('–','–',null);hint.textContent=isT?'Trag deine Startzeit ein.':'Für diesen Tag ist nichts erfasst.';return}
+  const lock=locked(V,D),we=S.mode==='tag'&&isWE(V),x=$('extra');
+  $('weBox').hidden=!we;$('formBody').hidden=lock;x.checked=!lock;x.disabled=hasTimes(D);
+  $('weLbl').textContent='Aussergewöhnlicher Einsatz am '+fmt(V,{weekday:'long'});
+  $('weSub').textContent=lock?'Bei Tagarbeit ist das Wochenende frei. Aktiviere das nur, wenn du an diesem Tag gearbeitet hast.':hasTimes(D)?'Zum Ausschalten zuerst den Tag löschen.':'Aktiviert. Das Soll ist 0:00, die ganze Zeit zählt als Plus.';
+  if(st==null){$('bigEnd').textContent='–:–';stat('–','–',null);hint.textContent=lock?'Wochenende, kein Arbeitstag.':isT?'Trag deine Startzeit ein.':'Für diesen Tag ist nichts erfasst.';return}
   if(bad){$('bigEnd').textContent='–:–';stat('–','–',null);hint.className='neg';hint.textContent='Korrigiere die rot markierte Pause. Vorher lässt sich nichts berechnen, und der Tag zählt nicht zum JAZ.';return}
   if(fin){
     $('bigEnd').textContent=clk(tm(D.end));stat(hm(res.net),hm(res.pz+res.ded),res.diff);
@@ -269,7 +278,7 @@ function drawMonth(){
   for(let i=1;i<=n;i++){
     const k=M+'-'+p2(i),d=stored(k),r=d&&result(k,d);let txt='',c='';
     if(r&&r.done){net+=r.net;soll+=r.soll;if(counts(k))bal+=r.diff;txt=sg(r.diff);c=cls(r.diff)}else if(r){const f=r.why==='Pause prüfen';txt=f?'prüfen':'offen';c=f?'neg':''}
-    cells+=`<button data-day="${k}" class="${k===V?'sel':''} ${k===T?'now':''}" aria-label="${esc(fmt(k,{day:'numeric',month:'long'}))}${txt?', '+txt:''}">${i}<b class="${c}">${txt||'&nbsp;'}</b></button>`;
+    cells+=`<button data-day="${k}" class="${k===V?'sel':''} ${k===T?'now':''} ${locked(k,d)?'off':''}" aria-label="${esc(fmt(k,{day:'numeric',month:'long'}))}${txt?', '+txt:''}">${i}<b class="${c}">${txt||'&nbsp;'}</b></button>`;
     if(d)rows.push(`<button class="h" data-day="${k}"><span>${esc(fmt(k,{weekday:'short',day:'numeric'}))}</span><span>${esc(d.start||'?')} – ${esc(d.end||'?')}</span><span class="j ${c}">${r.done?sg(r.diff):esc(r.why)}</span>${r.done?`<small>Effektiv ${hm(r.net)} · Pause ${hm(r.pz)}${r.ded?` + ${r.ded} min Abzug`:''}${counts(k)?` · JAZ ${sg(bal)}`:' · vor JAZ-Stand'}</small>`:''}</button>`);
   }
   $('cal').innerHTML=['Mo','Di','Mi','Do','Fr','Sa','So'].map((w,i)=>`<span${i===0&&lead?'':''}>${w}</span>`).join('')+'<i></i>'.repeat(lead)+cells;
@@ -291,13 +300,15 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   if(!ready)return;const t=e.target,ds=t.dataset;
   if(t.id==='dsoll'){const v=dur(t.value);if(v==null||v<0)t.value=D.soll;else{t.value=D.soll=hm(v);touch()}}
-  else if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()){D.soll=S.soll;$('dsoll').value=D.soll}saveCfg()}
+  else if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()&&!D.extra){D.soll=S.soll;$('dsoll').value=D.soll}saveCfg()}
   else if(t.id==='saldo'){
     const v=t.value.trim()===''?0:dur(t.value);$('saldoErr').hidden=v!=null;
     if(v==null){$('saldoErr').textContent='Das verstehe ich nicht. Schreib den Stand als Stunden:Minuten, z. B. 12:30 oder -3:15.';return}
     S.saldo=t.value.trim()===''?'':sg(v).replace('−','-');t.value=S.saldo;if(S.saldo&&!S.saldoDate)$('saldoDate').value=S.saldoDate=today();saveCfg();
   }
   else if(t.id==='saldoDate'){S.saldoDate=t.value;saveCfg()}
+  else if(t.id==='mode'){S.mode=t.value==='schicht'?'schicht':'tag';saveCfg()}
+  else if(t.id==='extra'){D.extra=t.checked;if(!D.extra)delete D.extra;D.soll=D.extra?'0:00':S.soll;$('dsoll').value=D.soll;touch()}
   else if(t.id==='basis'){S.basis=t.value;saveCfg()}
   else if(ds.r!=null){S.rules[+ds.r][ds.k]=t.value;saveCfg()}
 });
