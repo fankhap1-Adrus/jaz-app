@@ -1,6 +1,6 @@
 'use strict';
 {
-const VER=3; // gleich wie in sw.js
+const VER=4; // gleich wie in sw.js
 const $=id=>document.getElementById(id);
 const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -122,10 +122,11 @@ const rulesOf=d=>(d.rules||[]).map(r=>({h:dur(r.h),p:+r.p||0})).filter(r=>r.h!=n
 function calc(st,end,P,R,basis){
   const g=end-st;let pz=0;
   for(const p of P)pz+=Math.max(0,Math.min(p.e,end)-Math.max(p.s,st));
-  const raw=g-pz,b=basis==='gross'?g:raw;let req=0;
-  for(const r of R)if(b>r.h)req=Math.max(req,r.p);
-  const ded=Math.max(0,req-pz);
-  return{g,pz,raw,req,ded,net:raw-ded};
+  const raw=g-pz;let ded=0;
+  // Stufe um Stufe: Die nächste Schwelle zählt erst, wenn nach dem bisherigen Abzug noch mehr Arbeit übrig ist.
+  // 9:10 anwesend ohne Pause: 30 min weg, bleiben 8:40, also nicht über 9 h
+  for(const r of [...R].sort((a,b)=>a.h-b.h))if((basis==='gross'?g:raw-ded)>r.h)ded=Math.max(ded,r.p-pz);
+  return{g,pz,raw,ded,net:raw-ded};
 }
 // Überlappende Pausen zusammenlegen, damit keine Minute doppelt zählt
 const merge=P=>{const o=[];for(const p of [...P].sort((a,b)=>a.s-b.s)){const l=o[o.length-1];if(l&&p.s<=l.e)l.e=Math.max(l.e,p.e);else o.push({...p})}return o};
@@ -259,20 +260,23 @@ function drawDay(isT){
   for(let m=lo;m<=hi;m++){
     if(C[m].ded>C[m-1].ded){
       const lost=C[m].ded-C[m-1].ded,bs=C[m-1].net;
-      const g=m-1,at=D.basis==='gross'?C[g].g:C[g].raw; // Vorschlag mit 5 min Reserve, Grenze nur als Beispiel
-      add(Math.max(lo,g-5),`Sicher unter ${hm(at)} h`,'',g);
+      const g=m-1; // Vorschlag mit 5 min Reserve vor der festen Grenze
+      add(Math.max(lo,g-5),'','',g);
       let k=null;for(let j=m+1;j<=hi;j++)if(C[j].net>=bs){k=j;break}
       if(k!=null)cand.push({t:m,to:k,lost,kind:'bad'})
     }
   }
   cand.sort((a,b)=>a.t-b.t);
-  const merged=[];for(const c of cand){const l=merged[merged.length-1];if(l&&l.t===c.t&&!l.to&&!c.to){l.label+=' · '+c.label;l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
+  const lims=cand.filter(c=>c.lim!=null),near=c=>c.lim==null&&!c.to&&c.kind!=='main'&&lims.some(l=>c.t>l.t&&c.t<=l.lim); // nichts vorschlagen, was den Puffer aufbraucht
+  const merged=[];for(const c of cand){if(near(c))continue;const l=merged[merged.length-1];if(l&&l.t===c.t&&!l.to&&!c.to){l.label=[l.label,c.label].filter(Boolean).join(' · ');l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
   const row=(t,label,kind,lim)=>{const c=C[t]||K(st,t),dj=c.net-soll;
-    return `<div class="c ${kind}"><div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div><div class="j num ${cls(dj)}">${sg(dj)}</div>
-    <div class="m num">Effektiv ${hm(c.net)} · Pause ${hm(c.pz)}${c.ded?` + ${c.ded} min Abzug`:''}</div>${lim!=null?`<div class="lim num">Grenze ${clk(lim)}: ${hm(D.basis==='gross'?C[lim].g:C[lim].raw)} h ${D.basis==='gross'?'anwesend':'Arbeit'}, ${C[lim].ded?C[lim].ded+' min':'kein'} Abzug = effektiv ${hm(C[lim].net)}. Ab ${clk(lim+1)}: ${C[lim+1].ded} min Abzug = effektiv ${hm(C[lim+1].net)}.</div>`:''}</div>`};
-  $('diffInfo').textContent=`Plus oder Minus gegenüber deinem Soll von ${hm(soll)} h.`;
+    const head=lim==null?`<div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div>`
+      :`<div class="tt num neg">${clk(lim)}<small>Grenze ${hm(D.basis==='gross'?C[lim].g:C[lim].net)} h</small></div><div class="tt num">${clk(t)}<small>${label?esc(label)+' · ':''}${lim-t} min Puffer</small></div>`;
+    return `<div class="c ${kind}">${head}<div class="j num ${cls(dj)}">${sg(dj)}</div>
+    <div class="m num">${lim!=null?`Um ${clk(t)}: `:''}Anwesend ${hm(c.g)} − Pause ${hm(c.pz+c.ded)} = Arbeit ${hm(c.net)}</div></div>`};
+  $('diffInfo').textContent=`Plus oder Minus gegenüber deinem Soll von ${hm(soll)} h. Rot ist die feste Grenze, schwarz daneben deine Zeit mit 5 min Puffer.`;
   const badRow=c=>`<div class="c bad"><div class="tt num">${clk(c.t)}<br>– ${clk(c.to)}</div><div class="d">Sinnlos: Du verlierst Zeit für nichts!</div>
-    <div class="m num">Der Abzug steigt um ${c.lost} min. Du bekommst nicht mehr als um ${clk(c.t-1)} (effektiv ${hm(C[c.t-1].net)}). Erst ab ${clk(c.to+1)} bringt Weiterarbeiten wieder etwas.</div></div>`;
+    <div class="m num">Ab ${clk(c.t)} werden ${C[c.t].pz+C[c.t].ded} statt ${C[c.t-1].pz+C[c.t-1].ded} min Pause abgezogen. Du bekommst nicht mehr als um ${clk(c.t-1)} (Arbeit ${hm(C[c.t-1].net)}). Erst ab ${clk(c.to+1)} bringt Weiterarbeiten wieder etwas.</div></div>`;
   $('cands').innerHTML=merged.map(c=>c.to?badRow(c):row(c.t,c.label,c.kind,c.lim)).join('');
   const pe=adj(tm(D.end));
   $('plan').innerHTML=pe!=null&&pe>st?row(pe,'Dein geplantes Ende','plan main'):'';

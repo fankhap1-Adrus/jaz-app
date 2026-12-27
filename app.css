@@ -66,9 +66,10 @@ input.bad{border-color:var(--red);color:var(--neg);background:light-dark(#fdeaed
 .c{display:grid;grid-template-columns:5.2em minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .c .tt{font-size:26px;font-weight:800;font-stretch:112%}
 .c .d{font-size:15px;font-weight:600}
+.c .tt.neg{color:var(--neg)}
+.c .tt small{display:block;font-size:13px;font-weight:600;font-stretch:100%}
 .c .m{grid-column:2/4;font-size:13px;color:var(--grey)}
 .c .j{font-size:18px;font-weight:800;text-align:end}
-.c .lim{grid-column:2/4;font-size:14px;font-weight:700;color:var(--neg)}
 .c.plan{background:var(--field);padding-inline:10px;border-radius:6px;border:0;margin:8px 0}
 .warn{border-left:4px solid var(--red);padding:8px 12px;font-size:14px;margin:10px 0 0;background:var(--field)}
 
