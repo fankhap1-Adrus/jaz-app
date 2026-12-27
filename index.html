@@ -22,6 +22,7 @@
 <div class="warn" id="net" role="status" hidden><span id="netTxt"></span> <button id="netBtn" hidden>Neu laden</button></div>
 
 <div class="nav"><button id="dPrev" aria-label="Tag zurück">◀</button><strong id="dateLbl"></strong><button id="dNext" aria-label="Tag vor">▶</button></div>
+<button class="toMonth" id="back1" hidden>Zurück zur Monatsübersicht</button>
 <button id="today" hidden>Zurück zu heute</button>
 
 <div class="hero">
@@ -50,6 +51,7 @@
   <div class="sub">Nur für diesen Tag, z. B. 0:00 bei Arbeit an einem freien Tag.</div>
   </div>
   <button class="x" id="delDay" hidden>Tag löschen</button>
+  <button class="toMonth" id="back2" hidden>Zurück zur Monatsübersicht</button>
 </section>
 
 <section id="candSec">
@@ -74,7 +76,7 @@
   <div class="btns" id="saldoDone" style="margin-top:10px;align-items:center" hidden><span id="saldoMsg" role="status"></span><button class="x" id="saldoUndo">Rückgängig</button></div>
 </section>
 
-<section>
+<section id="monat">
   <h2>Monatsübersicht</h2>
   <div class="nav" style="margin-top:0"><button id="mPrev" aria-label="Monat zurück">◀</button><strong id="mLbl"></strong><button id="mNext" aria-label="Monat vor">▶</button></div>
   <div class="stats">

@@ -305,6 +305,16 @@ $('saldoOk').addEventListener('click',setSaldo);
 $('saldo').addEventListener('keydown',e=>{if(e.key==='Enter')setSaldo()});
 $('saldoUndo').addEventListener('click',()=>{if(!undo)return;Object.assign(S,undo);undo=null;saveCfg()});
 
+/* ---------- Vom Monat zum Tag und zurück ---------- */
+let backAt=null; // wo die Monatsübersicht beim Antippen im Bild stand
+const setBack=v=>{backAt=v;$('back1').hidden=$('back2').hidden=v==null};
+function openDay(k){
+  if(backAt==null)history.pushState({tag:1},''); // damit auch die Zurück-Taste des Handys zum Monat führt
+  setBack($('monat').getBoundingClientRect().top);go(k);scrollTo({top:0});
+}
+try{history.scrollRestoration='manual'}catch(e){}
+addEventListener('popstate',()=>{if(backAt==null)return;const y=backAt;setBack(null);scrollBy(0,$('monat').getBoundingClientRect().top-y)});
+
 /* ---------- Eingaben ---------- */
 let armed=false;
 document.addEventListener('input',e=>{
@@ -327,10 +337,11 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!ready)return;const ds=b.dataset,n=clk(nowM());
   if(b.id!=='delDay'&&armed){armed=false;$('delDay').textContent='Tag löschen'}
-  if(ds.day){go(ds.day);scrollTo({top:0})}
+  if(ds.day)openDay(ds.day)
+  else if(b.classList.contains('toMonth'))history.back();
   else if(b.id==='dPrev')go(shift(V,-1));
   else if(b.id==='dNext')go(shift(V,1));
-  else if(b.id==='today')go(today());
+  else if(b.id==='today'){setBack(null);go(today())}
   else if(b.id==='mPrev')month(-1);
   else if(b.id==='mNext')month(1);
   else if(ds.now){D[ds.now]=n;$(ds.now).value=n;touch()}

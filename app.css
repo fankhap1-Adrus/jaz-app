@@ -21,6 +21,7 @@ header b{font-size:20px;font-weight:800;font-stretch:112%}
 header span{color:var(--grey);font-size:14px;text-align:end}
 .nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:14px}
 .nav strong{text-align:center;font-size:17px}
+.toMonth{width:100%;margin-top:8px}
 #today{width:100%;margin-top:8px}
 .hero{padding:18px 0 4px}
 .lab{font-size:14px;color:var(--grey);font-weight:600}
