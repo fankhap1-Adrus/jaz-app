@@ -263,8 +263,6 @@ function drawDay(isT){
   const first=(t,from)=>{for(let m=from;m<=hi;m++)if(C[m].net>=t)return m;return null};
   const add=(t,label,kind,lim)=>{if(t!=null)cand.push({t,label,kind,lim})};
   add(first(soll,lo),'Soll erreicht','main');
-  add(first(soll+30,lo),'Soll + 0:30','');
-  add(first(soll+60,lo),'Soll + 1:00','');
   for(let m=lo;m<=hi;m++){
     if(C[m].ded>C[m-1].ded){
       const lost=C[m].ded-C[m-1].ded,bs=C[m-1].net;
@@ -275,8 +273,7 @@ function drawDay(isT){
     }
   }
   cand.sort((a,b)=>a.t-b.t);
-  const lims=cand.filter(c=>c.lim!=null),near=c=>c.lim==null&&!c.to&&c.kind!=='main'&&lims.some(l=>c.t>l.t&&c.t<=l.lim); // nichts vorschlagen, was den Puffer aufbraucht
-  const merged=[];for(const c of cand){if(near(c))continue;const l=merged[merged.length-1];if(l&&l.t===c.t&&!l.to&&!c.to){l.label=[l.label,c.label].filter(Boolean).join(' · ');l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
+  const merged=[];for(const c of cand){const l=merged[merged.length-1];if(l&&l.t===c.t&&!l.to&&!c.to){l.label=[l.label,c.label].filter(Boolean).join(' · ');l.kind=l.kind||c.kind;l.lim=l.lim??c.lim}else merged.push({...c})}
   const row=(t,label,kind,lim)=>{const c=C[t]||K(st,t),dj=c.net-soll;
     const head=lim==null?`<div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div>`
       :`<div class="tt num neg">${clk(lim)}<small>Grenze ${hm(D.basis==='gross'?C[lim].g:C[lim].net)} h</small></div><div class="tt num">${clk(t)}<small>${label?esc(label)+' · ':''}${lim-t} min Puffer</small></div>`;
