@@ -1,6 +1,6 @@
 'use strict';
 {
-const VER=5; // gleich wie in sw.js
+const VER=6; // gleich wie in sw.js
 const $=id=>document.getElementById(id);
 const DEF=[{h:'5:30',p:15},{h:'7:00',p:30},{h:'9:00',p:60}];
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -177,7 +177,7 @@ const blank=()=>({start:'',pauses:[{s:'',e:''}],end:'',soll:S.soll,basis:S.basis
 function load(){
   const d=stored(V);seen=JSON.stringify(d);
   D=d?{...blank(),...clone(d)}:blank();delete D.t;if(!Array.isArray(D.pauses)||!D.pauses.length)D.pauses=[{s:'',e:''}];
-  $('start').value=D.start;$('end').value=D.end;$('dsoll').value=D.soll;
+  $('start').value=D.start;$('end').value=D.end;
   armed=false;$('delDay').textContent='Tag löschen';
   drawPauses();fillCfg();compute();
 }
@@ -272,9 +272,9 @@ function drawDay(isT){
   const row=(t,label,kind,lim)=>{const c=C[t]||K(st,t),dj=c.net-soll;
     const head=lim==null?`<div class="tt num">${clk(t)}</div><div class="d">${esc(label)}</div>`
       :`<div class="tt num neg">${clk(lim)}<small>Grenze ${hm(D.basis==='gross'?C[lim].g:C[lim].net)} h</small></div><div class="tt num">${clk(t)}<small>${label?esc(label)+' · ':''}${lim-t} min Puffer</small></div>`;
-    return `<div class="c ${kind}">${head}<div class="j num ${cls(dj)}">${sg(dj)}</div>
+    return `<div class="c ${kind}">${head}<div class="j num">${lim!=null?`<span class="neg">${sg(C[lim].net-soll)}</span>`:''}<span>${sg(dj)}</span></div>
     <div class="m num">${lim!=null?`Um ${clk(t)}: `:''}Anwesend ${hm(c.g)} − Pause ${hm(c.pz+c.ded)} = Arbeit ${hm(c.net)}</div></div>`};
-  $('diffInfo').textContent=`Plus oder Minus gegenüber deinem Soll von ${hm(soll)} h. Rot ist die feste Grenze, schwarz daneben deine Zeit mit 5 min Puffer.`;
+  $('diffInfo').textContent=`Plus oder Minus gegenüber deinem Soll von ${hm(soll)} h. Rot ist die feste Grenze ohne Puffer, schwarz deine Zeit mit 5 min Puffer.`;
   const badRow=c=>`<div class="c bad"><div class="tt num">${clk(c.t)}<br>– ${clk(c.to)}</div><div class="d">Sinnlos: Du verlierst Zeit für nichts!</div>
     <div class="m num">Ab ${clk(c.t)} werden ${C[c.t].pz+C[c.t].ded} statt ${C[c.t-1].pz+C[c.t-1].ded} min Pause abgezogen. Du bekommst nicht mehr als um ${clk(c.t-1)} (Arbeit ${hm(C[c.t-1].net)}). Erst ab ${clk(c.to+1)} bringt Weiterarbeiten wieder etwas.</div></div>`;
   $('cands').innerHTML=merged.map(c=>c.to?badRow(c):row(c.t,c.label,c.kind,c.lim)).join('');
@@ -351,10 +351,9 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   if(!ready)return;const t=e.target,ds=t.dataset;
-  if(t.id==='dsoll'){const v=dur(t.value);if(v==null||v<0)t.value=D.soll;else{t.value=D.soll=hm(v);touch()}}
-  else if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()&&!D.extra){D.soll=S.soll;$('dsoll').value=D.soll}else if(V!==today()){const d=stored(today());if(d&&!d.extra)put('days/'+today(),{...d,soll:S.soll})}saveCfg()}
+  if(t.id==='soll'){const v=dur(t.value);if(v==null||v<0){t.value=S.soll;return}t.value=S.soll=hm(v);if(V===today()&&!D.extra)D.soll=S.soll;else if(V!==today()){const d=stored(today());if(d&&!d.extra)put('days/'+today(),{...d,soll:S.soll})}saveCfg()}
   else if(t.id==='mode'){S.mode=t.value==='schicht'?'schicht':'tag';saveCfg()}
-  else if(t.id==='extra'){D.extra=t.checked;if(!D.extra)delete D.extra;D.soll=D.extra?'0:00':S.soll;$('dsoll').value=D.soll;touch()}
+  else if(t.id==='extra'){D.extra=t.checked;if(!D.extra)delete D.extra;D.soll=D.extra?'0:00':S.soll;touch()}
   else if(t.id==='basis'){S.basis=t.value;saveCfg()}
   else if(ds.r!=null){S.rules[+ds.r][ds.k]=t.value;saveCfg()}
 });
